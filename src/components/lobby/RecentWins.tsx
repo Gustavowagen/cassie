@@ -7,7 +7,6 @@ import { GLASS, SWIPE_ROW } from "./styles";
 
 // Top edge tint per game, so the strip reads as a mix at a glance.
 const WIN_TINT: Record<string, string> = {
-  crash: "#fb923c",
   tumble: "#22d3ee",
   blackjack: "#34d399",
   slots: "#a78bfa",

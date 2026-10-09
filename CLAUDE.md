@@ -49,7 +49,7 @@ Supabase flagged the project for a high bounce rate on transactional emails (Aug
 
 Two kinds of game, two ways of opening. Which one a game is lives in exactly one place — `GAME_CATEGORY` in `src/lib/lobby.ts` — and `isBigGame()` reads it, so there is no second list to keep in sync.
 
-- **Quick games** (`instant`: blackjack, roulette, dice, mines, crash, slots, tumble, plinko) open in the dashboard's `<Modal>`. `handlePlayGame` sets `activeGame` and the modal in `CasinoDashboard.tsx` renders the component. This is the default for a new game.
+- **Quick games** (`instant`: blackjack, roulette, dice, mines, slots, tumble, plinko) open in the dashboard's `<Modal>`. `handlePlayGame` sets `activeGame` and the modal in `CasinoDashboard.tsx` renders the component. This is the default for a new game.
 - **Big games** (`slots`: Gates of Olympus onward) — a game with its own painted scene, cabinet and feature rounds — open fullscreen on their own route, `/casino/:slug/play/:gameId`, handled by `src/pages/CasinoGame.tsx`. `:gameId` is the `casino_games` row id, not the game type, so two instances at different bet limits stay distinct. `handlePlayGame` navigates there instead of opening the modal, and `onExit` navigates back to `/casino/:slug`.
 
 Making a new game big means: file it under `slots` in `GAME_CATEGORY`, add its `game_type_id` to `FULLSCREEN_GAME_IDS` and a render branch in `CasinoGame.tsx`, and give it a viewport-filling root rather than modal sizing. `Layout.tsx` already renders the play route full-bleed. Don't add a big game to the modal switch in `CasinoDashboard.tsx`.

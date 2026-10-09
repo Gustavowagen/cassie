@@ -23,7 +23,6 @@ export const GAME_CATEGORY: Record<string, LobbyCategoryId> = {
   dice: "instant",
   mines: "instant",
   plinko: "instant",
-  crash: "instant",
 };
 
 /**
@@ -134,7 +133,7 @@ export interface SampleWin {
 }
 
 export const SAMPLE_RECENT_WINS: SampleWin[] = [
-  { user: "maja", amount: 12450, gameTypeId: "crash", gameName: "Crash" },
+  { user: "maja", amount: 12450, gameTypeId: "dice", gameName: "Dice" },
   { user: "jonas", amount: 8200, gameTypeId: "tumble", gameName: "Tumble" },
   { user: "sofie", amount: 5000, gameTypeId: "blackjack", gameName: "Blackjack" },
   { user: "emil", amount: 3750, gameTypeId: "slots", gameName: "Lucky Sevens" },
@@ -144,7 +143,7 @@ export const SAMPLE_RECENT_WINS: SampleWin[] = [
 ];
 
 export const SAMPLE_ONLINE: { user: string; activity: string }[] = [
-  { user: "maja", activity: "Playing Crash" },
+  { user: "maja", activity: "Playing Dice" },
   { user: "jonas", activity: "Playing Tumble" },
   { user: "sofie", activity: "Playing Blackjack" },
   { user: "emil", activity: "In the lobby" },

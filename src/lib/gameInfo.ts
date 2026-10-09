@@ -5,7 +5,7 @@ export interface GameInfoEntry {
 }
 
 export const GAME_INFO: Record<
-  "dice" | "plinko" | "blackjack" | "roulette" | "mines" | "slots" | "crash" | "tumble" | "olympus",
+  "dice" | "plinko" | "blackjack" | "roulette" | "mines" | "slots" | "tumble" | "olympus",
   GameInfoEntry
 > = {
   dice: {
@@ -86,15 +86,6 @@ export const GAME_INFO: Record<
       "A cascading 6×5 slot. A symbol pays when eight or more land anywhere on the board, winning symbols are struck away and new ones fall in — and multiplier orbs that land stay standing until the round ends, then multiply everything it paid.",
     rules: [
       "Open a specific machine's info panel for its exact payouts and house edge.",
-    ],
-  },
-  crash: {
-    title: "Crash",
-    description:
-      "A multiplier climbs from 1x once the round starts. Cash out any time to win your bet times the current multiplier.",
-    rules: [
-      "The crash point is randomly predetermined and hidden.",
-      "Missing it before it crashes loses the full bet.",
     ],
   },
 };

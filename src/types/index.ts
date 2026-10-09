@@ -386,20 +386,6 @@ export interface MinesState {
   balance: number;
 }
 
-export type CrashOutcome = "cashed_out" | "busted";
-
-export interface CrashState {
-  roundId: string;
-  status: "active" | "complete";
-  bet: number;
-  startedAt: string;
-  crashPoint: number | null;
-  outcome?: CrashOutcome;
-  payout: number | null;
-  cashedOutAt: number | null;
-  balance: number;
-}
-
 // ----------------------------------------------------------------- olympus
 
 // Gates of Olympus. Unlike every other game here, the round/board/step types
