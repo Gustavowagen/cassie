@@ -85,7 +85,7 @@ function roleBadgeClass(role: "creator" | "admin" | "agent" | "member"): string 
 export function CasinoDashboard() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { getCasinoBySlug, joinCasino, getCasinoMembers, giveChips, removeChips, setMemberRole, assignMemberAgent, transferOwnership, getMemberProfitLoss } = useCasino();
+  const { getCasinoBySlug, joinCasino, getCasinoMembers, getMemberNotes, setMemberNote, giveChips, removeChips, setMemberRole, assignMemberAgent, transferOwnership, getMemberProfitLoss } = useCasino();
   const { currentCasino, membership, setCasino } = useCasinoStore();
   const { user } = useAuthStore();
   useBalance(currentCasino?.id);
@@ -93,6 +93,8 @@ export function CasinoDashboard() {
   const [activeTab, setActiveTab] = useState<OwnerTab>("games");
   const [members, setMembers] = useState<CasinoMemberWithProfile[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
+  // Admin-only notes, keyed by user_id. Stays empty for agents (RLS).
+  const [memberNotes, setMemberNotes] = useState<Record<string, string>>({});
   const [codeCopied, setCodeCopied] = useState(false);
   const [selectedMember, setSelectedMember] = useState<CasinoMemberWithProfile | null>(null);
 
@@ -128,7 +130,26 @@ export function CasinoDashboard() {
     getCasinoMembers(currentCasino.id)
       .then(setMembers)
       .finally(() => setMembersLoading(false));
+    if (canManageMembers) {
+      getMemberNotes(currentCasino.id)
+        .then(setMemberNotes)
+        .catch(() => setMemberNotes({}));
+    } else {
+      setMemberNotes({});
+    }
   }, [isOwner, isAdmin, isAgent, currentCasino?.id, activeTab, membership?.id]);
+
+  async function handleSaveNote(userId: string, note: string) {
+    if (!currentCasino) return;
+    await setMemberNote(currentCasino.id, userId, note);
+    setMemberNotes((prev) => {
+      const next = { ...prev };
+      const trimmed = note.trim();
+      if (trimmed) next[userId] = trimmed;
+      else delete next[userId];
+      return next;
+    });
+  }
 
   async function handlePlayGame(instance: CasinoGame) {
     if (!currentCasino) return;
@@ -350,6 +371,7 @@ export function CasinoDashboard() {
               members={members}
               loading={membersLoading}
               casinoOwnerId={currentCasino.owner_id}
+              notes={memberNotes}
               onSelectMember={setSelectedMember}
             />
           )}
@@ -505,6 +527,8 @@ export function CasinoDashboard() {
             onTransferOwnership={handleTransferOwnership}
             onAssignAgent={handleAssignAgent}
             getMemberProfitLoss={getMemberProfitLoss}
+            note={memberNotes[selectedMember.user_id] ?? ""}
+            onSaveNote={handleSaveNote}
           />
         </Modal>
       )}
@@ -1199,11 +1223,13 @@ function MembersTab({
   members,
   loading,
   casinoOwnerId,
+  notes,
   onSelectMember,
 }: {
   members: CasinoMemberWithProfile[];
   loading: boolean;
   casinoOwnerId: string;
+  notes: Record<string, string>;
   onSelectMember: (member: CasinoMemberWithProfile) => void;
 }) {
   if (loading)
@@ -1232,6 +1258,7 @@ function MembersTab({
             {members.map((m) => {
               const role = displayRole(m, casinoOwnerId);
               const username = m.profile?.username ?? "Unknown";
+              const note = notes[m.user_id];
               return (
                 <tr
                   key={m.id}
@@ -1246,7 +1273,14 @@ function MembersTab({
                       >
                         {initialsOf(username)}
                       </div>
-                      <span className="font-semibold">{username}</span>
+                      <div className="min-w-0">
+                        <span className="font-semibold">{username}</span>
+                        {note && (
+                          <p className="text-xs text-muted-foreground truncate" title={note}>
+                            {notePreview(note)}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </td>
                   <td className="px-5 py-3 hidden sm:table-cell">
@@ -1273,6 +1307,15 @@ function MembersTab({
 
 type StatPeriod = "all" | "30d" | "7d" | "custom";
 
+const NOTE_MAX = 200;
+const NOTE_PREVIEW = 15;
+
+/** First NOTE_PREVIEW characters of a note, ellipsised when it runs longer. */
+function notePreview(note: string) {
+  const chars = Array.from(note);
+  return chars.length > NOTE_PREVIEW ? chars.slice(0, NOTE_PREVIEW).join("") + "…" : note;
+}
+
 function todayStr() {
   return new Date().toISOString().slice(0, 10);
 }
@@ -1297,6 +1340,8 @@ function MemberPopup({
   onTransferOwnership,
   onAssignAgent,
   getMemberProfitLoss,
+  note,
+  onSaveNote,
 }: {
   member: CasinoMemberWithProfile;
   casinoId: string;
@@ -1312,6 +1357,8 @@ function MemberPopup({
   onTransferOwnership: (userId: string) => Promise<void>;
   onAssignAgent: (userId: string, agentUserId: string | null) => Promise<void>;
   getMemberProfitLoss: (casinoId: string, userId: string, from?: Date, to?: Date) => Promise<number>;
+  note: string;
+  onSaveNote: (userId: string, note: string) => Promise<void>;
 }) {
   const [profitLoss, setProfitLoss] = useState<number | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -1333,6 +1380,24 @@ function MemberPopup({
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
   const [viewingDownline, setViewingDownline] = useState(false);
+  const [noteDraft, setNoteDraft] = useState(note);
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+
+  // Re-sync the draft when switching to another member or the saved note changes.
+  useEffect(() => setNoteDraft(note), [member.user_id, note]);
+
+  async function handleSaveNote() {
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      await onSaveNote(member.user_id, noteDraft);
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : "Failed to save note");
+    } finally {
+      setSavingNote(false);
+    }
+  }
 
   const role = displayRole(member, casinoOwnerId);
   const isCreatorMember = member.user_id === casinoOwnerId;
@@ -1603,6 +1668,36 @@ function MemberPopup({
               </span>
               <Button size="sm" variant="outline" onClick={() => setViewingDownline(true)}>
                 View downline
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {canManage && (
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-xs text-muted-foreground">Admin note</p>
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {noteDraft.length}/{NOTE_MAX}
+              </p>
+            </div>
+            <Textarea
+              value={noteDraft}
+              maxLength={NOTE_MAX}
+              rows={3}
+              placeholder="Only owner and admins can see this"
+              onChange={(e) => setNoteDraft(e.target.value)}
+              className="resize-none text-sm"
+            />
+            <div className="flex items-center justify-end gap-2 mt-2">
+              {noteError && <p className="text-xs text-destructive mr-auto">{noteError}</p>}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleSaveNote}
+                disabled={savingNote || noteDraft.trim() === note}
+              >
+                {savingNote ? "Saving…" : "Save note"}
               </Button>
             </div>
           </div>

@@ -137,6 +137,39 @@ export function useCasino() {
     return (data ?? []) as CasinoMemberWithProfile[];
   }
 
+  /** Admin notes keyed by user_id. RLS returns nothing for non-admins. */
+  async function getMemberNotes(casinoId: string): Promise<Record<string, string>> {
+    const { data, error } = await supabase
+      .from("member_notes")
+      .select("user_id, note")
+      .eq("casino_id", casinoId);
+    if (error) throw error;
+    return Object.fromEntries((data ?? []).map((r) => [r.user_id, r.note]));
+  }
+
+  /** Saves a member's note; a blank note deletes it. */
+  async function setMemberNote(casinoId: string, userId: string, note: string) {
+    const trimmed = note.trim();
+    if (!trimmed) {
+      const { error } = await supabase
+        .from("member_notes")
+        .delete()
+        .eq("casino_id", casinoId)
+        .eq("user_id", userId);
+      if (error) throw error;
+      return;
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error } = await supabase.from("member_notes").upsert({
+      casino_id: casinoId,
+      user_id: userId,
+      note: trimmed,
+      updated_by: user?.id ?? null,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw error;
+  }
+
   async function giveChips(casinoId: string, targetUserId: string, amount: number) {
     const { error } = await supabase.rpc("give_chips", {
       p_casino_id: casinoId,
@@ -235,6 +268,8 @@ export function useCasino() {
     listMyCasinos,
     getCasinoBySlug,
     getCasinoMembers,
+    getMemberNotes,
+    setMemberNote,
     giveChips,
     removeChips,
     setMemberRole,
