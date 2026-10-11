@@ -1,5 +1,5 @@
 import { supabase } from "../lib/supabase";
-import type { Casino, CasinoMemberWithProfile, ChipTransaction } from "../types";
+import type { Casino, CasinoMember, CasinoMemberWithProfile, ChipTransaction } from "../types";
 import { slugify } from "../lib/utils";
 
 export interface PlatformStats {
@@ -42,12 +42,12 @@ export function useCasino() {
     return casino as Casino;
   }
 
-  async function joinCasino(casinoId: string) {
+  async function joinCasino(casinoId: string): Promise<CasinoMember> {
     const { data, error } = await supabase.rpc("join_casino", {
       p_casino_id: casinoId,
     });
     if (error) throw error;
-    return data;
+    return data as CasinoMember;
   }
 
   async function listCasinos(limit?: number): Promise<Casino[]> {

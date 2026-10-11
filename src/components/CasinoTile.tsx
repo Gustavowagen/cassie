@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { Lock } from "lucide-react";
 import { gradientFromColor } from "../lib/utils";
 import type { Casino } from "../types";
 
@@ -58,6 +59,14 @@ export function CasinoTile({ casino, isMember }: Props) {
         {isMember && (
           <span className="absolute top-2 right-2 text-[10px] font-semibold uppercase tracking-wide rounded-full bg-white/15 backdrop-blur px-2 py-0.5 text-white">
             Joined
+          </span>
+        )}
+
+        {/* private pill top-left */}
+        {casino.is_private && (
+          <span className="absolute top-2 left-2 inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide rounded-full bg-white/15 backdrop-blur px-2 py-0.5 text-white">
+            <Lock className="h-2.5 w-2.5" />
+            Private
           </span>
         )}
 

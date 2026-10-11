@@ -23,6 +23,7 @@ import { CoverPicker } from "../components/CoverPicker";
 import { ChipLedgerPanel } from "../components/ChipLedgerPanel";
 import { GAME_ART } from "../lib/gameArt";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
+import { JoinGate } from "../components/JoinGate";
 import { GeneralPanel } from "../components/settings/GeneralPanel";
 
 // Frosted-glass surface + glow, matching the homepage's glassmorphic redesign.
@@ -54,8 +55,8 @@ function roleBadgeClass(role: "creator" | "admin" | "agent" | "member"): string 
 export function CasinoDashboard() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { getCasinoBySlug, joinCasino, getCasinoMembers, getMemberNotes, setMemberNote, giveChips, removeChips, setMemberRole, assignMemberAgent, transferOwnership, getMemberProfitLoss } = useCasino();
-  const { currentCasino, membership, setCasino } = useCasinoStore();
+  const { getCasinoBySlug, getCasinoMembers, getMemberNotes, setMemberNote, giveChips, removeChips, setMemberRole, assignMemberAgent, transferOwnership, getMemberProfitLoss } = useCasino();
+  const { currentCasino, membership, setCasino, setMembership } = useCasinoStore();
   const { user } = useAuthStore();
   useBalance(currentCasino?.id);
 
@@ -164,15 +165,6 @@ export function CasinoDashboard() {
     // row itself, so the player always sits down to the admin's latest bet
     // limits and there's nothing to reload here first.
     navigate(`/casino/${currentCasino.slug}/play/${instance.id}`);
-  }
-
-  async function handleJoin() {
-    if (!currentCasino) return;
-    try {
-      await joinCasino(currentCasino.id);
-    } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to join");
-    }
   }
 
   function copyJoinCode() {
@@ -338,14 +330,11 @@ export function CasinoDashboard() {
 
       {/* Logged in, not a member */}
       {user && !isMember && !isOwner && (
-        <div className="rounded-xl bg-card border border-border p-10 text-center space-y-4">
-          <p className="text-muted-foreground">
-            You haven't joined this casino yet.
-          </p>
-          <Button onClick={handleJoin}>
-            Join Casino ({currentCasino.settings.startingBalance.toLocaleString()} starting chips)
-          </Button>
-        </div>
+        <JoinGate
+          casino={currentCasino}
+          onJoined={setMembership}
+          onCasinoChanged={() => getCasinoBySlug(currentCasino.slug).then((c) => c && setCasino(c))}
+        />
       )}
 
       {/* Tab content — bottom bar (below) drives which tab is active */}
