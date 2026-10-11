@@ -44,6 +44,7 @@ Supabase flagged the project for a high bounce rate on transactional emails (Aug
 | `game_types` | Catalogue of available game types (slots, blackjack, etc.) |
 | `casino_games` | Which games are enabled per casino |
 | `transactions` | Balance change history per user per casino |
+| `join_requests` | Requests to join a private club (pending / accepted / denied / cancelled). RPC-only. |
 
 ## Game Surfaces
 
@@ -79,6 +80,33 @@ Owner-configurable things that are not games live in `casinos.settings.specialFe
   the edge function's service key may call it. Ledger rows use
   `game_type_id: null` so a spin stays out of per-game stats.
 - Cooldown state is `casino_members.last_daily_spin_at`; there is no claims table.
+
+## Private Clubs
+
+A club is Open or Private. Private means a user must type the club's join code and
+send a request, which the owner or an admin accepts or denies. Migrations 060-062.
+
+- `casinos.is_private` (default `false`, so existing clubs stay open) is written
+  only by the `set_casino_privacy` RPC (owner/admin) — never through a direct
+  `casinos` update or via `settings`. Edited under **Settings → General**
+  (`src/components/settings/GeneralPanel.tsx`).
+- `join_requests` is RPC-only: `request_to_join`, `cancel_join_request`,
+  `accept_join_request`, `deny_join_request`. Owners/admins get a select policy
+  (for realtime) only; the client never writes to the table. Client access is
+  `src/hooks/useJoinRequests.ts`.
+- `join_casino` is the gate for open clubs and refuses private ones
+  ("This club is private").
+- **Never insert into `casino_members` from the client or rely on an insert
+  policy.** Migration 062 dropped the `"Users can join casinos"` policy, so a
+  direct insert fails RLS. Membership rows are created only by `join_casino`,
+  `auto_join_owner` and `accept_join_request`.
+- Non-members see `src/components/JoinGate.tsx` on a club page (code entry,
+  pending state, cancel, declined line). Requests are resolved under
+  **Members → Requests** (`src/components/members/JoinRequestsPanel.tsx`);
+  `usePendingCount` in `CasinoDashboard.tsx` drives the dot on the Members nav
+  item. Bell messages live in `src/lib/notifications.ts`; tiles show a `Private`
+  badge (`CasinoTile.tsx`).
+- `settings.allowPublicJoin` is legacy and unused — do not read or write it.
 
 ## Adding a New Game
 
