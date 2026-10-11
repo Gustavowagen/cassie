@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { useJoinRequests } from "../../hooks/useJoinRequests";
 import { avatarGradient, initialsOf } from "../../lib/utils";
@@ -10,10 +10,13 @@ const CARD_GLOW = "shadow-[0_8px_32px_rgba(124,58,237,0.15)]";
 
 export function JoinRequestsPanel({
   casinoId,
+  pendingCount,
   onCountChange,
   onAccepted,
 }: {
   casinoId: string;
+  /** Live count from the dashboard; a mismatch with the shown list triggers a reload. */
+  pendingCount: number;
   onCountChange: (count: number) => void;
   onAccepted: () => void;
 }) {
@@ -23,13 +26,19 @@ export function JoinRequestsPanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Only the latest load may write state, and none after unmount.
+  const loadSeq = useRef(0);
+  useEffect(() => () => { loadSeq.current = -1; }, []);
+
   async function refetch() {
+    const seq = ++loadSeq.current;
     try {
       const list = await listJoinRequests(casinoId);
+      if (loadSeq.current !== seq) return;
       setRequests(list);
       onCountChange(list.length);
     } catch (e) {
-      setError(errorMessage(e));
+      if (loadSeq.current === seq) setError(errorMessage(e));
     }
   }
 
@@ -38,6 +47,12 @@ export function JoinRequestsPanel({
     refetch().finally(() => setLoading(false));
     // listJoinRequests omitted: useJoinRequests() returns fresh functions every render.
   }, [casinoId]);
+
+  // A request arrived or was resolved elsewhere. The panel's own actions
+  // refetch and report the new length, so they never trigger this.
+  useEffect(() => {
+    if (!loading && pendingCount !== requests.length) refetch();
+  }, [pendingCount, requests.length, loading]);
 
   async function act(request: JoinRequest, kind: "accept" | "deny") {
     setBusyId(request.id);

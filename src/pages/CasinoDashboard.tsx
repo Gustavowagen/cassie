@@ -412,6 +412,7 @@ export function CasinoDashboard() {
               {canManageMembers && membersView === "requests" ? (
                 <JoinRequestsPanel
                   casinoId={currentCasino.id}
+                  pendingCount={pendingJoinCount}
                   onCountChange={setPendingJoinCount}
                   onAccepted={() => {
                     getCasinoMembers(currentCasino.id).then(setMembers);
