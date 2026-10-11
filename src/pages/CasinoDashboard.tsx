@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Copy, Check, Users, BarChart2, X, ChevronLeft, ChevronRight, Gamepad2, Settings, Palette, Trash2, ArrowLeftRight, ArrowLeft, Star, Sparkles, SlidersHorizontal } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -14,6 +14,7 @@ import { useCasinoStore } from "../stores/casinoStore";
 import { useAuthStore } from "../stores/authStore";
 import { useGames } from "../hooks/useGames";
 import { useChipRequests } from "../hooks/useChipRequests";
+import { useJoinRequests } from "../hooks/useJoinRequests";
 import { cn, formatChips, gradientFromColor, avatarGradient, initialsOf } from "../lib/utils";
 import type { CasinoMemberWithProfile, GameType, CasinoGame, Casino, CasinoTheme } from "../types";
 import { Modal } from "../components/ui/modal";
@@ -25,6 +26,7 @@ import { GAME_ART } from "../lib/gameArt";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
 import { JoinGate } from "../components/JoinGate";
 import { GeneralPanel } from "../components/settings/GeneralPanel";
+import { JoinRequestsPanel } from "../components/members/JoinRequestsPanel";
 
 // Frosted-glass surface + glow, matching the homepage's glassmorphic redesign.
 const GLASS = "bg-white/5 backdrop-blur-xl border border-white/10";
@@ -50,6 +52,54 @@ function roleBadgeClass(role: "creator" | "admin" | "agent" | "member"): string 
   if (role === "admin") return "bg-amber-500/20 text-amber-600 dark:text-amber-400";
   if (role === "agent") return "bg-sky-500/20 text-sky-600 dark:text-sky-400";
   return "bg-muted text-muted-foreground";
+}
+
+// Pending-request count for a casino-scoped table. Any insert/update on the
+// casino's rows (chip_requests: migration 055, join_requests: migration 060)
+// triggers a refetch; a slow poll covers a dropped realtime connection, and the
+// returned setter lets the panel that resolves requests report its own changes
+// so the dot clears the moment the last one is handled.
+function usePendingCount(
+  enabled: boolean,
+  casinoId: string | undefined,
+  table: "chip_requests" | "join_requests",
+  load: (casinoId: string) => Promise<unknown[]>,
+): [number, (n: number) => void] {
+  const [count, setCount] = useState(0);
+  // Hook functions are fresh references every render; read the latest through a ref.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (!enabled || !casinoId) {
+      setCount(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      loadRef.current(casinoId)
+        .then((reqs) => { if (!cancelled) setCount(reqs.length); })
+        .catch(() => {});
+    };
+    refresh();
+    const channel = supabase
+      .channel(`${table.replace("_", "-")}-${casinoId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table, filter: `casino_id=eq.${casinoId}` },
+        refresh,
+      )
+      .subscribe();
+    const interval = window.setInterval(refresh, 180_000);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [enabled, casinoId, table]);
+  return [count, setCount];
 }
 
 export function CasinoDashboard() {
@@ -92,45 +142,23 @@ export function CasinoDashboard() {
   const canManageMembers = isOwner || isAdmin;
   const canViewMembers = canManageMembers || isAgent;
 
-  // Admins see a dot on the Trades tab while any chip request is pending.
-  // Any insert/update on the casino's chip_requests (migration 055) triggers a
-  // refetch; a slow poll covers a dropped realtime connection, and
-  // ChipLedgerPanel reports changes it makes itself so the dot clears the
-  // moment the last request is resolved.
+  // Admins see a dot on the Trades tab while any chip request is pending, and
+  // on the Members tab while any join request is. See usePendingCount.
   const { listChipRequests } = useChipRequests();
-  const [pendingRequestCount, setPendingRequestCount] = useState(0);
+  const { listJoinRequests } = useJoinRequests();
+  const [pendingRequestCount, setPendingRequestCount] = usePendingCount(
+    canManageMembers, currentCasino?.id, "chip_requests", listChipRequests,
+  );
+  const [pendingJoinCount, setPendingJoinCount] = usePendingCount(
+    canManageMembers, currentCasino?.id, "join_requests", listJoinRequests,
+  );
+  const [membersView, setMembersView] = useState<"members" | "requests">("members");
+  // Private clubs always get the Requests subtab; open ones only while
+  // requests from before they were opened are still pending.
+  const showRequests = canManageMembers && !!currentCasino && (currentCasino.is_private || pendingJoinCount > 0);
   useEffect(() => {
-    if (!canManageMembers || !currentCasino) {
-      setPendingRequestCount(0);
-      return;
-    }
-    const casinoId = currentCasino.id;
-    let cancelled = false;
-    const refresh = () => {
-      listChipRequests(casinoId)
-        .then((reqs) => { if (!cancelled) setPendingRequestCount(reqs.length); })
-        .catch(() => {});
-    };
-    refresh();
-    const channel = supabase
-      .channel(`chip-requests-${casinoId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chip_requests", filter: `casino_id=eq.${casinoId}` },
-        refresh,
-      )
-      .subscribe();
-    const interval = window.setInterval(refresh, 180_000);
-    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      supabase.removeChannel(channel);
-      window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-    // listChipRequests omitted: useChipRequests() returns a fresh function every render.
-  }, [canManageMembers, currentCasino?.id]);
+    if (!showRequests && membersView === "requests") setMembersView("members");
+  }, [showRequests, membersView]);
 
   useEffect(() => {
     if (!canViewMembers || !currentCasino || activeTab !== "members") return;
@@ -355,13 +383,51 @@ export function CasinoDashboard() {
             />
           )}
           {canViewMembers && activeTab === "members" && (
-            <MembersTab
-              members={members}
-              loading={membersLoading}
-              casinoOwnerId={currentCasino.owner_id}
-              notes={memberNotes}
-              onSelectMember={setSelectedMember}
-            />
+            <div className="space-y-4">
+              {canManageMembers && (
+                <div className="flex gap-1 border-b border-border overflow-x-auto overflow-y-hidden">
+                  {(["members", "requests"] as const)
+                    .filter((view) => view === "members" || showRequests)
+                    .map((view) => (
+                      <button
+                        key={view}
+                        type="button"
+                        onClick={() => setMembersView(view)}
+                        className={`flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
+                          membersView === view
+                            ? "border-primary text-foreground"
+                            : "border-transparent text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        {view === "members" ? "Members" : "Requests"}
+                        {view === "requests" && pendingJoinCount > 0 && (
+                          <span className="rounded-full bg-red-500 px-1.5 text-[0.65rem] font-bold leading-4 text-white">
+                            {pendingJoinCount}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                </div>
+              )}
+              {canManageMembers && membersView === "requests" ? (
+                <JoinRequestsPanel
+                  casinoId={currentCasino.id}
+                  onCountChange={setPendingJoinCount}
+                  onAccepted={() => {
+                    getCasinoMembers(currentCasino.id).then(setMembers);
+                    getCasinoBySlug(currentCasino.slug).then((c) => c && setCasino(c));
+                  }}
+                />
+              ) : (
+                <MembersTab
+                  members={members}
+                  loading={membersLoading}
+                  casinoOwnerId={currentCasino.owner_id}
+                  notes={memberNotes}
+                  onSelectMember={setSelectedMember}
+                />
+              )}
+            </div>
           )}
           {canViewMembers && activeTab === "stats" && (
             <StatsTab casinoId={currentCasino.id} casinoGames={casinoGames} gameTypes={gameTypes} />
@@ -409,7 +475,10 @@ export function CasinoDashboard() {
           activeTab={activeTab}
           onChange={setActiveTab}
           tabs={canManageMembers ? ADMIN_TABS : isAgent ? AGENT_TABS : MEMBER_TABS}
-          badges={{ trades: canManageMembers && pendingRequestCount > 0 }}
+          badges={{
+            trades: canManageMembers && pendingRequestCount > 0,
+            members: canManageMembers && pendingJoinCount > 0,
+          }}
         />
       )}
 
@@ -492,7 +561,7 @@ function CasinoBottomNav({
                 active ? "text-foreground" : "text-muted-foreground hover:text-foreground/80",
               )}
             >
-              <TabIcon icon={Icon} active={active} dot={!!badges[id]} />
+              <TabIcon icon={Icon} active={active} dot={!!badges[id]} dotLabel={DOT_LABELS[id]} />
               {label}
             </button>
           );
@@ -513,7 +582,7 @@ function CasinoBottomNav({
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground/80",
                 )}
               >
-                <TabIcon icon={Icon} active={active} dot={!!badges[id]} />
+                <TabIcon icon={Icon} active={active} dot={!!badges[id]} dotLabel={DOT_LABELS[id]} />
                 {label}
               </button>
             );
@@ -524,13 +593,18 @@ function CasinoBottomNav({
   );
 }
 
-function TabIcon({ icon: Icon, active, dot }: { icon: React.ElementType; active: boolean; dot: boolean }) {
+const DOT_LABELS: Partial<Record<OwnerTab, string>> = {
+  trades: "Pending chip requests",
+  members: "Pending join requests",
+};
+
+function TabIcon({ icon: Icon, active, dot, dotLabel }: { icon: React.ElementType; active: boolean; dot: boolean; dotLabel?: string }) {
   return (
     <span className="relative">
       <Icon className={cn("h-[21px] w-[21px]", active && "text-primary")} strokeWidth={2} />
       {dot && (
         <span
-          aria-label="Pending chip requests"
+          aria-label={dotLabel}
           className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-card"
         />
       )}
