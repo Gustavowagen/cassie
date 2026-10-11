@@ -260,6 +260,15 @@ export function useCasino() {
     };
   }
 
+  // Distinct members who played a game here in the past 7 days (migration 057).
+  async function getWeeklyPlayerCount(casinoId: string): Promise<number> {
+    const { data, error } = await supabase.rpc("weekly_active_players", {
+      p_casino_id: casinoId,
+    });
+    if (error) throw error;
+    return data ?? 0;
+  }
+
   return {
     createCasino,
     joinCasino,
@@ -278,5 +287,6 @@ export function useCasino() {
     getMemberProfitLoss,
     listChipTransactions,
     getPlatformStats,
+    getWeeklyPlayerCount,
   };
 }

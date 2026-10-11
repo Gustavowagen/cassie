@@ -299,7 +299,7 @@ export function Plinko({ casinoId, gameId, balance: initialBalance, minBet, maxB
   }, [handleDrop]);
 
   return (
-    <div className="relative bg-card overflow-hidden flex flex-col w-full h-screen h-[var(--app-vvh,100dvh)] rounded-2xl sm:mx-auto sm:w-[min(98vw,1100px)] sm:h-[min(90vh,740px)]">
+    <div className="relative bg-card overflow-hidden flex flex-col w-full h-screen h-[var(--app-vvh,100dvh)]">
       <PlinkoStyles />
       <div className="flex items-center justify-between px-4 py-2 sm:px-5 sm:py-3 border-b border-border shrink-0">
         <div>
@@ -426,7 +426,7 @@ export function Plinko({ casinoId, gameId, balance: initialBalance, minBet, maxB
         </div>
 
         <div className="flex flex-1 items-center justify-center px-12 py-1 sm:p-4 min-w-0">
-          <div className="relative w-full" style={{ maxWidth: 560 }}>
+          <div className="relative w-full max-w-[560px] md:max-w-[min(clamp(560px,46vw,960px),calc((var(--app-vvh,100dvh)-160px)*1.1))]">
             {history.length > 0 && (
               <div className="absolute right-0 -top-1 z-10 flex flex-col gap-1 md:-right-2">
                 {history.map((h) => (

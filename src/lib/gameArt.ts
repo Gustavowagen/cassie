@@ -10,4 +10,5 @@ export const GAME_ART: Record<string, string> = {
   plinko: "/games/plinko.svg",
   tumble: "/games/tumble.svg",
   olympus: "/games/olympus.svg",
+  tug_of_war: "/games/tug_of_war.svg",
 };

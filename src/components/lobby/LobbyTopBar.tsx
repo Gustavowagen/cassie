@@ -19,6 +19,8 @@ interface Props {
   balance: number;
   query: string;
   onQueryChange: (value: string) => void;
+  // Off on the lobby home; only the category views are searchable.
+  showSearch: boolean;
   onBack: () => void;
   codeCopied: boolean;
   onCopyCode: () => void;
@@ -34,6 +36,7 @@ export function LobbyTopBar({
   balance,
   query,
   onQueryChange,
+  showSearch,
   onBack,
   codeCopied,
   onCopyCode,
@@ -97,7 +100,7 @@ export function LobbyTopBar({
           </div>
         </div>
 
-        <SearchField value={query} onChange={onQueryChange} className="hidden w-[380px] lg:flex" />
+        {showSearch && <SearchField value={query} onChange={onQueryChange} className="hidden w-[380px] lg:flex" />}
         <div className="hidden flex-1 lg:block" />
 
         <div className={cn(GLASS, "flex h-9 shrink-0 items-center gap-2 rounded-full pl-2.5 pr-[3px] lg:h-10 lg:gap-2.5 lg:pl-3 lg:pr-1")}>
@@ -130,17 +133,19 @@ export function LobbyTopBar({
         <ProfileButton />
       </header>
 
-      <div className="flex gap-2.5 lg:hidden">
-        <SearchField value={query} onChange={onQueryChange} className="flex-1" />
-        {/* No functionality yet. */}
-        <button
-          type="button"
-          aria-label="Filters"
-          className={cn(GLASS, "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-300")}
-        >
-          <SlidersHorizontal className="h-[18px] w-[18px]" />
-        </button>
-      </div>
+      {showSearch && (
+        <div className="flex gap-2.5 lg:hidden">
+          <SearchField value={query} onChange={onQueryChange} className="flex-1" />
+          {/* No functionality yet. */}
+          <button
+            type="button"
+            aria-label="Filters"
+            className={cn(GLASS, "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-300")}
+          >
+            <SlidersHorizontal className="h-[18px] w-[18px]" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

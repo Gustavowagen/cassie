@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { CasinoTile } from "../components/CasinoTile";
-import { useCasino, type PlatformStats } from "../hooks/useCasino";
+import { useCasino } from "../hooks/useCasino";
 import { useAuthStore } from "../stores/authStore";
 import type { Casino } from "../types";
 
@@ -25,22 +25,18 @@ export function Home() {
   const [allCasinos, setAllCasinos] = useState<Casino[]>([]);
   const [myCasinos, setMyCasinos] = useState<Casino[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<PlatformStats | null>(null);
 
-  const { listCasinos, listMyCasinos, getPlatformStats } = useCasino();
+  const { listCasinos, listMyCasinos } = useCasino();
   const { user, profile } = useAuthStore();
   const navigate = useNavigate();
 
-  // Initial load — fetch all casinos + platform stats always, and joined casinos if signed in.
+  // Initial load — fetch all casinos always, and joined casinos if signed in.
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     const tasks: Promise<void>[] = [
       listCasinos(TEASER_COUNT * 4).then((data) => {
         if (!cancelled) setAllCasinos(data);
-      }),
-      getPlatformStats().then((data) => {
-        if (!cancelled) setStats(data);
       }),
     ];
     if (user) {
@@ -164,36 +160,6 @@ export function Home() {
             </div>
           </div>
         </section>
-
-        {/* STATS STRIP — omitted entirely if the stats fetch fails */}
-        {(loading || stats) && (
-          <section className="grid grid-cols-3 gap-3 sm:gap-4">
-            <div className={`rounded-xl ${GLASS} p-3 sm:p-4 text-center`}>
-              {loading || !stats ? (
-                <div className="h-7 mx-auto w-12 rounded bg-white/10 animate-pulse" />
-              ) : (
-                <div className="text-2xl font-bold">{stats.casinoCount}</div>
-              )}
-              <div className="text-xs text-muted-foreground mt-1">Casinos</div>
-            </div>
-            <div className={`rounded-xl ${GLASS} p-3 sm:p-4 text-center`}>
-              {loading || !stats ? (
-                <div className="h-7 mx-auto w-12 rounded bg-white/10 animate-pulse" />
-              ) : (
-                <div className="text-2xl font-bold">{stats.playerCount}</div>
-              )}
-              <div className="text-xs text-muted-foreground mt-1">Players</div>
-            </div>
-            <div
-              className={`rounded-xl ${GLASS} p-3 sm:p-4 text-center flex flex-col items-center justify-center`}
-            >
-              <div className="text-2xl font-bold">100%</div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Free
-              </div>
-            </div>
-          </section>
-        )}
 
         {/* MY CASINOS or SIGN-IN CALLOUT */}
         {user ? (

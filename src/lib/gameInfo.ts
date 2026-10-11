@@ -1,3 +1,5 @@
+import { HOUSE_EDGE as TUG_EDGE, KO as TUG_KO, MAX_MULTIPLIER as TUG_MAX, PULLS as TUG_PULLS } from "./tugOfWar";
+
 export interface GameInfoEntry {
   title: string;
   description: string;
@@ -5,7 +7,7 @@ export interface GameInfoEntry {
 }
 
 export const GAME_INFO: Record<
-  "dice" | "plinko" | "blackjack" | "roulette" | "mines" | "slots" | "tumble" | "olympus",
+  "dice" | "plinko" | "blackjack" | "roulette" | "mines" | "slots" | "tumble" | "olympus" | "tug_of_war",
   GameInfoEntry
 > = {
   dice: {
@@ -54,6 +56,23 @@ export const GAME_INFO: Record<
     description:
       "Choose how many mines (1-24) are hidden on a 5x5 grid. Each safe tile you reveal raises your multiplier; hitting a mine ends the round with a total loss.",
     rules: ["Cash out any time after revealing at least one safe tile."],
+  },
+  tug_of_war: {
+    title: "Tug of War",
+    description:
+      "Red and Blue pull a rope over a mud pit. Back the side you think will drag the marker home, and back either side again between pulls at odds that move with the rope.",
+    rules: [
+      `A round is up to ${TUG_PULLS} pulls. Each pull moves the marker one step toward Red or Blue, 50/50, and every pull is drawn by the server when the round starts.`,
+      `If the marker reaches step ${TUG_KO} on either side, that team wins by knockout and the round ends at once.`,
+      `Otherwise the team the marker sits closer to after pull ${TUG_PULLS} wins. ${TUG_PULLS} one-step pulls can never finish on the centre line, so there are no draws.`,
+      "The round also ends as soon as one team is further ahead than the other could make up in the pulls left — the remaining pulls couldn't change the winner, so they aren't played.",
+      "Your first stake starts the round. Between pulls you can stake on either team, as often as you like, at the odds shown on its button.",
+      `The odds are that team's exact chance of winning from where the rope is now, with ${(TUG_EDGE * 100).toFixed(0)}% taken off: multiplier = ${(1 - TUG_EDGE).toFixed(2)} ÷ win chance. Both teams open at ${((1 - TUG_EDGE) / 0.5).toFixed(2)}×, and a team that's behind pays more (up to ${TUG_MAX}×).`,
+      "Each stake keeps the multiplier it was placed at, whatever the rope does next.",
+      "Once a team can no longer lose — or can no longer win — it can't be backed.",
+      "Stakes come out of your balance the moment you place them. When the round ends, every stake on the winning team pays stake × its multiplier.",
+      "Leaving mid-round is safe: your round and stakes are waiting when you reopen the game.",
+    ],
   },
   // Generic fallback only — Slots.tsx builds an instance-specific
   // GameInfoEntry instead (board size and win rule vary per casino

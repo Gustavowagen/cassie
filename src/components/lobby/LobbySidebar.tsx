@@ -1,12 +1,14 @@
-import { useState } from "react";
-import { BookOpen, Check, Cherry, Copy, House, UserPlus, X, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BookOpen, Check, Cherry, Copy, House, UserPlus, Users, X, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { SAMPLE_ONLINE, SAMPLE_ONLINE_TOTAL, type LobbyFilter } from "../../lib/lobby";
-import { avatarGradient, cn, initialsOf } from "../../lib/utils";
+import { useCasino } from "../../hooks/useCasino";
+import type { LobbyFilter } from "../../lib/lobby";
+import { cn } from "../../lib/utils";
 import { Modal } from "../ui/modal";
 import { ACCENT_SOFT, ACCENT_SOLID, ACCENT_TEXT, GLASS } from "./styles";
 
 interface Props {
+  casinoId: string;
   filter: LobbyFilter;
   onFilter: (filter: LobbyFilter) => void;
   counts: Record<LobbyFilter, number>;
@@ -29,8 +31,24 @@ const FOOT_ROW = "flex h-9 items-center gap-3 rounded-xl px-2.5 text-[13px] font
 
 // Desktop-only category rail. Sticky, and sized to its own content so the
 // whole sidebar is always visible without an internal scrollbar.
-export function LobbySidebar({ filter, onFilter, counts, joinCode, codeCopied, onCopyCode, rules, className }: Props) {
+export function LobbySidebar({ casinoId, filter, onFilter, counts, joinCode, codeCopied, onCopyCode, rules, className }: Props) {
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [weeklyPlayers, setWeeklyPlayers] = useState<number | null>(null);
+  const { getWeeklyPlayerCount } = useCasino();
+
+  useEffect(() => {
+    let cancelled = false;
+    getWeeklyPlayerCount(casinoId)
+      .then((n) => {
+        if (!cancelled) setWeeklyPlayers(n);
+      })
+      .catch(() => {
+        // Best-effort — the row just stays hidden.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [casinoId]);
 
   return (
     <aside
@@ -65,35 +83,14 @@ export function LobbySidebar({ filter, onFilter, counts, joinCode, codeCopied, o
 
       <div className="mx-1.5 h-px shrink-0 bg-white/[0.08]" />
 
-      {/* Sample content until presence exists — see SAMPLE_ONLINE. */}
-      <div className="flex flex-col gap-3 px-2 py-0.5">
-        <div className="flex items-center gap-2">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-          <span className="text-[13px] font-bold">Online now</span>
-          <span className="ml-auto text-xs text-slate-500">{SAMPLE_ONLINE_TOTAL}</span>
+      {/* Hidden if the count fails to load. */}
+      {weeklyPlayers !== null && (
+        <div className="flex items-center gap-2 px-2 py-0.5">
+          <Users className={cn(ACCENT_TEXT, "h-4 w-4 shrink-0")} />
+          <span className="text-[13px] font-bold">Players this week</span>
+          <span className="ml-auto text-sm font-bold">{weeklyPlayers}</span>
         </div>
-        <div className="flex flex-col gap-2.5">
-          {SAMPLE_ONLINE.map(({ user, activity }) => (
-            <div key={user} className="flex items-center gap-2.5">
-              <span
-                className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
-                style={{ background: avatarGradient(user) }}
-              >
-                {initialsOf(user)}
-                <span className="absolute -bottom-px -right-px h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_0_2px_hsl(var(--card))]" />
-              </span>
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate text-[13px] font-semibold">{user}</span>
-                <span className="truncate text-[11px] text-slate-500">{activity}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-        {/* No functionality yet. */}
-        <button type="button" className={cn(ACCENT_TEXT, "self-start text-xs font-semibold hover:underline")}>
-          See all {SAMPLE_ONLINE_TOTAL} →
-        </button>
-      </div>
+      )}
 
       <div className="flex shrink-0 flex-col gap-2.5 rounded-[14px] border border-white/[0.08] bg-[linear-gradient(160deg,rgb(var(--lobby-accent)/0.18),rgba(255,255,255,0.03))] p-3.5">
         <div className={cn(ACCENT_TEXT, "flex items-center gap-2")}>

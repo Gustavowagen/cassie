@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronDown, Gamepad2, LayoutGrid, List, Search } from "lucide-react";
 import { GameTile } from "../GameTile";
 import {
@@ -41,7 +42,20 @@ interface Props {
 // buttons (marked "No functionality yet").
 export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack, canAdmin, codeCopied, onCopyCode, lastSpinAt }: Props) {
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<LobbyFilter>("all");
+  const location = useLocation();
+  const navigate = useNavigate();
+  // A fullscreen game's Exit hands back the tab to land on (see CasinoGame).
+  const [filter, setFilter] = useState<LobbyFilter>(() => {
+    const requested = (location.state as { lobbyFilter?: unknown } | null)?.lobbyFilter;
+    return LOBBY_CATEGORIES.some((c) => c.id === requested) ? (requested as LobbyFilter) : "all";
+  });
+  // Consume it once, so a reload or a later return to the Games tab starts on
+  // the lobby home as usual.
+  useEffect(() => {
+    if ((location.state as { lobbyFilter?: unknown } | null)?.lobbyFilter !== undefined) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, []);
   const { user } = useAuthStore();
   const [getChipsOpen, setGetChipsOpen] = useState(false);
 
@@ -97,7 +111,8 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
   // admin having flagged that instance as featured. No table, no banner.
   const featuredGame = games.find((g) => g.game_type_id === "olympus") ?? null;
   const visible = useMemo(
-    () => filterLobbyGames(isLobbyHome ? homeGames : games, filter, query),
+    // Home has no search box, so a query left over from a category is ignored there.
+    () => filterLobbyGames(isLobbyHome ? homeGames : games, filter, isLobbyHome ? "" : query),
     [games, homeGames, isLobbyHome, filter, query]
   );
 
@@ -120,6 +135,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
           balance={balance}
           query={query}
           onQueryChange={setQuery}
+          showSearch={!isLobbyHome}
           onBack={onBack}
           codeCopied={codeCopied}
           onCopyCode={onCopyCode}
@@ -131,6 +147,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
         <div className="lg:flex lg:items-start lg:gap-5">
           <LobbySidebar
             className="hidden lg:flex"
+            casinoId={casino.id}
             filter={filter}
             onFilter={setFilter}
             counts={counts}
@@ -200,7 +217,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
                     <Search className="h-5 w-5" />
                   </span>
                   <p className="text-sm font-bold">
-                    {query.trim() ? `No games match “${query.trim()}”` : "No games in this category yet"}
+                    {!isLobbyHome && query.trim() ? `No games match “${query.trim()}”` : "No games in this category yet"}
                   </p>
                   <p className="text-xs text-muted-foreground">Try a different name, or browse another category.</p>
                   <button type="button" onClick={showAll} className={cn(ACCENT_TEXT, "text-xs font-semibold hover:underline")}>

@@ -23,6 +23,7 @@ export const GAME_CATEGORY: Record<string, LobbyCategoryId> = {
   dice: "instant",
   mines: "instant",
   plinko: "instant",
+  tug_of_war: "instant",
 };
 
 /**
@@ -37,6 +38,7 @@ export const GAME_CATEGORY: Record<string, LobbyCategoryId> = {
 export function isBigGame(gameTypeId: string): boolean {
   return GAME_CATEGORY[gameTypeId] === "slots";
 }
+
 
 export function categoryLabel(gameTypeId: string): string | null {
   const id = GAME_CATEGORY[gameTypeId];
@@ -141,12 +143,3 @@ export const SAMPLE_RECENT_WINS: SampleWin[] = [
   { user: "oskar", amount: 1800, gameTypeId: "roulette", gameName: "Roulette" },
   { user: "liv", amount: 960, gameTypeId: "plinko", gameName: "Plinko" },
 ];
-
-export const SAMPLE_ONLINE: { user: string; activity: string }[] = [
-  { user: "maja", activity: "Playing Dice" },
-  { user: "jonas", activity: "Playing Tumble" },
-  { user: "sofie", activity: "Playing Blackjack" },
-  { user: "emil", activity: "In the lobby" },
-];
-
-export const SAMPLE_ONLINE_TOTAL = 14;

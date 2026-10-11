@@ -14,6 +14,7 @@ const WIN_TINT: Record<string, string> = {
   roulette: "#f87171",
   plinko: "#60a5fa",
   dice: "#3b82f6",
+  tug_of_war: "#fb923c",
 };
 
 // Sample content until a casino-wide wins feed exists — see SAMPLE_RECENT_WINS.

@@ -5,13 +5,23 @@ import { useGames } from "../hooks/useGames";
 import { useBalance } from "../hooks/useBalance";
 import { useCasinoStore } from "../stores/casinoStore";
 import { useAuthStore } from "../stores/authStore";
-import type { CasinoGame, OlympusInstanceSettings } from "../types";
+import type { CasinoGame, OlympusInstanceSettings, SlotsInstanceSettings, TumbleInstanceSettings } from "../types";
 import { Olympus } from "../components/games/Olympus";
+import { GAME_CATEGORY } from "../lib/lobby";
+import { Blackjack } from "../components/games/Blackjack";
+import { Mines } from "../components/games/Mines";
+import { Plinko } from "../components/games/Plinko";
+import { Roulette } from "../components/games/Roulette";
+import { Dice } from "../components/games/Dice";
+import { Slots } from "../components/games/Slots";
+import { Tumble } from "../components/games/Tumble";
+import { TugOfWar } from "../components/games/TugOfWar";
+import { DEFAULT_SLOTS_DESIGN_ID } from "../lib/slotsDesigns";
 
 // The fullscreen route a big game opens on: /casino/:slug/play/:gameId.
 //
-// Quick games (dice, mines, blackjack…) still open in the dashboard's modal —
-// they're a panel of controls and finish in a second. A big game is a painted
+// Every game — quick games and big games alike — plays here, fullscreen,
+// rather than in a modal on top of the lobby. A big game is a painted
 // scene with its own cabinet, and boxing that into a modal on top of the lobby
 // wasted most of the screen, so it gets a page and the whole viewport.
 //
@@ -20,12 +30,46 @@ import { Olympus } from "../components/games/Olympus";
 // the URL has to say which table you sat down at.
 
 /**
- * Big games with a fullscreen implementation on this page, keyed by
- * game_type_id. Always a subset of the types `isBigGame` accepts: the lobby
- * only ever sends a big game here, and this is what stops one that has been
- * categorised but not yet built from rendering a blank page.
+ * Games with an implementation on this page, keyed by game_type_id. This is
+ * what stops a game type that's been enabled but not yet built (or a
+ * hand-typed id) from rendering a blank page.
  */
-const FULLSCREEN_GAME_IDS = new Set(["olympus"]);
+const FULLSCREEN_GAME_IDS = new Set([
+  "olympus",
+  "blackjack",
+  "mines",
+  "plinko",
+  "roulette",
+  "dice",
+  "slots",
+  "tumble",
+  "tug_of_war",
+]);
+
+// Mirrors supabase/functions/slots/engine.ts's ALLOWED_REWARD_MODES /
+// GameSettingsModal.tsx's copy of the same table. GameSettingsModal always
+// saves a self-consistent (boardSize, rewardMode) pair, so this only
+// matters for a settings row edited outside that modal (e.g. directly via
+// the DB by the casino's own owner) — resolving through the gate here
+// keeps what's passed into <Slots> consistent with what the server will
+// actually resolve, rather than trusting a possibly-stale rewardMode on
+// its own.
+const SLOTS_ALLOWED_REWARD_MODES: Record<
+  "3x3" | "3x4" | "5x3" | "3x6" | "4x6",
+  ("single_row" | "full_board")[]
+> = {
+  "3x3": ["single_row"],
+  "3x4": ["single_row"],
+  "5x3": ["single_row", "full_board"],
+  "3x6": ["single_row", "full_board"],
+  "4x6": ["full_board"],
+};
+
+function resolveSlotsRewardMode(settings: SlotsInstanceSettings | undefined, boardSize: keyof typeof SLOTS_ALLOWED_REWARD_MODES) {
+  const allowed = SLOTS_ALLOWED_REWARD_MODES[boardSize];
+  return settings?.rewardMode === "full_board" && allowed.includes("full_board") ? "full_board" : allowed[0];
+}
+
 
 export function CasinoGame() {
   const { slug, gameId } = useParams<{ slug: string; gameId: string }>();
@@ -57,7 +101,12 @@ export function CasinoGame() {
     });
   }, [currentCasino?.id, casinoReady, gameId]);
 
-  const exit = () => navigate(`/casino/${slug}`);
+  // Back to the lobby tab the game is filed under (Instant for blackjack,
+  // mines, plinko; Slots for Olympus) rather than the lobby home.
+  const exit = () =>
+    navigate(`/casino/${slug}`, {
+      state: { lobbyFilter: (game && GAME_CATEGORY[game.game_type_id]) ?? "all" },
+    });
 
   if (!authLoading && !user) return <Navigate to="/auth" replace />;
   // Anything that isn't a live fullscreen game at this casino goes back to the
@@ -82,6 +131,9 @@ export function CasinoGame() {
   }
 
   const settings = game.settings as OlympusInstanceSettings | undefined;
+  const slotsSettings = game.settings as SlotsInstanceSettings | undefined;
+  const slotsBoardSize = slotsSettings?.boardSize ?? "5x3";
+  const tumbleSettings = game.settings as TumbleInstanceSettings | undefined;
 
   return (
     <>
@@ -97,6 +149,100 @@ export function CasinoGame() {
           // buy is part of the game, so an unconfigured row plays the whole
           // thing rather than a cut-down version.
           freeSpinsEnabled={settings?.freeSpins?.enabled !== false}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "blackjack" && (
+        <Blackjack
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "mines" && (
+        <Mines
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "plinko" && (
+        <Plinko
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "roulette" && (
+        <Roulette
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "dice" && (
+        <Dice
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "slots" && (
+        <Slots
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          rewardMode={resolveSlotsRewardMode(slotsSettings, slotsBoardSize)}
+          boardSize={slotsBoardSize}
+          // Mirrors the slots edge function's DEFAULT_HOUSE_EDGE fallback
+          // (supabase/functions/slots/engine.ts) for pre-existing rows.
+          houseEdge={slotsSettings?.houseEdge ?? 0.02}
+          design={slotsSettings?.design ?? DEFAULT_SLOTS_DESIGN_ID}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "tumble" && (
+        <Tumble
+          casinoId={currentCasino.id}
+          gameId={game.id}
+          // Mirrors the tumble edge function's DEFAULT_HOUSE_EDGE
+          // fallback (supabase/functions/tumble/engine.ts) for rows whose
+          // settings an admin hasn't touched yet.
+          houseEdge={tumbleSettings?.houseEdge ?? 0.03}
+          design={tumbleSettings?.design ?? DEFAULT_SLOTS_DESIGN_ID}
+          // Passed raw: Tumble normalises it (missing fields, and the
+          // pre-2026-08-30 minBet/maxBet names) via resolveFreeSpins.
+          freeSpins={tumbleSettings?.freeSpins}
+          balance={membership.balance}
+          minBet={game.min_bet}
+          maxBet={game.max_bet}
+          onExit={exit}
+        />
+      )}
+      {game.game_type_id === "tug_of_war" && (
+        <TugOfWar
+          casinoId={currentCasino.id}
+          gameId={game.id}
           balance={membership.balance}
           minBet={game.min_bet}
           maxBet={game.max_bet}

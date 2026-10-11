@@ -29,10 +29,13 @@ export function ChipLedgerPanel({
   casinoId,
   showUserColumn,
   canManage,
+  onPendingChange,
 }: {
   casinoId: string;
   showUserColumn: boolean;
   canManage: boolean;
+  /** Called with the pending-request count whenever this panel reloads it. */
+  onPendingChange?: (count: number) => void;
 }) {
   const { listChipTransactions } = useCasino();
   const { listChipRequests, acceptChipRequest, denyChipRequest, cancelChipRequest } = useChipRequests();
@@ -79,7 +82,10 @@ export function ChipLedgerPanel({
   const refreshPending = useCallback(() => {
     setPendingLoading(true);
     return listChipRequests(casinoId)
-      .then(setPending)
+      .then((reqs) => {
+        setPending(reqs);
+        onPendingChange?.(reqs.length);
+      })
       .catch(() => setPending([]))
       .finally(() => setPendingLoading(false));
     // listChipRequests omitted for the same reason as listChipTransactions above.

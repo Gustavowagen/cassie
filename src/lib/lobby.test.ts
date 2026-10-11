@@ -46,7 +46,7 @@ describe("isBigGame", () => {
   });
 
   it("treats every quick game as not big", () => {
-    for (const id of ["slots", "tumble", "blackjack", "roulette", "dice", "mines", "plinko"]) {
+    for (const id of ["slots", "tumble", "blackjack", "roulette", "dice", "mines", "plinko", "tug_of_war"]) {
       expect(isBigGame(id)).toBe(false);
     }
   });

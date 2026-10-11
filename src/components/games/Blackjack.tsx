@@ -264,8 +264,13 @@ export function Blackjack({
     const content = tableContentRef.current;
     if (!box || !content) return;
 
+    // `content` is flex-1 inside the padded box, so its own clientHeight is
+    // the space really available (box.clientHeight would include padding).
+    // Its scrollHeight is the natural height: the player section can't
+    // shrink below its cards, so anything that doesn't fit overflows here
+    // instead of being clipped out of sight.
     const recompute = () => {
-      const available = box.clientHeight;
+      const available = content.clientHeight;
       const needed = content.scrollHeight;
       setTableScale(needed > available ? Math.max(available / needed, 0) : 1);
       setRowAvailWidth(content.clientWidth);
@@ -275,6 +280,7 @@ export function Blackjack({
     const ro = new ResizeObserver(recompute);
     ro.observe(box);
     ro.observe(content);
+    for (const child of Array.from(content.children)) ro.observe(child);
     return () => ro.disconnect();
   }, [state]);
 
@@ -332,7 +338,7 @@ export function Blackjack({
   };
 
   return (
-    <div className="bj-root relative isolate w-full h-screen h-[var(--app-vvh,100dvh)] sm:h-[92vh] sm:h-[92dvh] overflow-hidden bg-background text-white">
+    <div className="bj-root relative isolate w-full h-screen h-[var(--app-vvh,100dvh)] overflow-hidden bg-background text-white">
       <BlackjackStyles />
 
       {/* Ambient glow — same device as the homepage hero */}
@@ -445,7 +451,7 @@ export function Blackjack({
           </div>
 
           {/* Player area */}
-          <section className="flex min-h-0 flex-1 flex-col items-center overflow-hidden">
+          <section className="flex flex-1 flex-col items-center">
             {state ? (
               (() => {
                 return (
@@ -628,12 +634,12 @@ function ResultBanner({ state }: { state: import("../../types").BlackjackState }
 
   if (allLose) return null;
 
-  const title = anyWin ? "Winner" : "Push";
-
-  return (
-    <div className={`bj-banner relative mt-2 flex w-full items-center justify-center overflow-hidden rounded-xl px-6 py-2 ${GLASS}`}>
-      {anyWin &&
-        WIN_PARTICLES.map((p, i) => (
+  // A win gets no banner — just the particle burst. Each hand's own
+  // HandOutcome already shows its "You Win" / "Blackjack!" and payout.
+  if (anyWin) {
+    return (
+      <div aria-hidden className="pointer-events-none relative h-0 w-full">
+        {WIN_PARTICLES.map((p, i) => (
           <span
             key={i}
             className="bj-particle"
@@ -645,9 +651,15 @@ function ResultBanner({ state }: { state: import("../../types").BlackjackState }
             } as React.CSSProperties}
           />
         ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`bj-banner relative mt-2 flex w-full items-center justify-center overflow-hidden rounded-xl px-6 py-2 ${GLASS}`}>
       <div className="relative flex flex-col items-center">
-        <span className={`text-xl font-extrabold uppercase tracking-[0.35em] ${anyWin ? GRADIENT_TEXT : "text-white/70"}`}>
-          {title}
+        <span className="text-xl font-extrabold uppercase tracking-[0.35em] text-white/70">
+          Push
         </span>
         {totalPayout > 0 && (
           <span className="text-sm text-white/70">
@@ -763,18 +775,21 @@ function BettingControls({
         })}
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex flex-col">
+      {/* Stacks below sm: on a narrow phone the bet readout and the two
+          buttons can't share a row, and the deck clips overflow — the
+          Deal / New hand button would be cut off at the right edge. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+        <div className="flex min-w-0 flex-col">
           <span className="text-[0.65rem] uppercase tracking-[0.25em] text-white/45">
             Current bet
           </span>
-          <span className="text-2xl font-extrabold text-white">{formatChips(bet)}</span>
-          <span className="text-[0.65rem] text-white/35">
+          <span className="truncate text-2xl font-extrabold text-white">{formatChips(bet)}</span>
+          <span className="truncate text-[0.65rem] text-white/35">
             Min {formatChips(minBet)} &middot; Max {formatChips(maxBet)}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
             type="button"
             onClick={onClear}
@@ -787,7 +802,7 @@ function BettingControls({
           <Button
             onClick={onDeal}
             disabled={!betValid || loading}
-            className={`h-auto rounded-xl px-8 py-3 text-base font-bold uppercase tracking-[0.2em] text-white ${CTA_GRADIENT}`}
+            className={`h-auto flex-1 rounded-xl px-6 py-3 text-base font-bold uppercase tracking-[0.2em] text-white sm:flex-none sm:px-8 ${CTA_GRADIENT}`}
           >
             {loading ? "Dealing…" : isComplete ? "New hand" : "Deal"}
           </Button>

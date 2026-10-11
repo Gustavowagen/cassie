@@ -38,8 +38,7 @@ function AppRoutes() {
         }
       />
       <Route path="/casino/:slug" element={<CasinoDashboard />} />
-      {/* Big games (Gates of Olympus onward) play fullscreen on their own
-          route instead of in the dashboard modal the quick games use. */}
+      {/* Every game plays fullscreen on its own route. */}
       <Route path="/casino/:slug/play/:gameId" element={<CasinoGame />} />
       <Route path="/profile" element={<Profile />} />
       <Route path="*" element={<NotFound />} />

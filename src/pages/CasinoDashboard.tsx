@@ -13,23 +13,15 @@ import { useBalance } from "../hooks/useBalance";
 import { useCasinoStore } from "../stores/casinoStore";
 import { useAuthStore } from "../stores/authStore";
 import { useGames } from "../hooks/useGames";
+import { useChipRequests } from "../hooks/useChipRequests";
 import { cn, formatChips, gradientFromColor, avatarGradient, initialsOf } from "../lib/utils";
-import type { CasinoMemberWithProfile, GameType, CasinoGame, Casino, CasinoTheme, SlotsInstanceSettings, TumbleInstanceSettings } from "../types";
-import { Blackjack } from "../components/games/Blackjack";
-import { Roulette } from "../components/games/Roulette";
-import { Dice } from "../components/games/Dice";
-import { Mines } from "../components/games/Mines";
-import { Slots } from "../components/games/Slots";
-import { Plinko } from "../components/games/Plinko";
-import { Tumble } from "../components/games/Tumble";
+import type { CasinoMemberWithProfile, GameType, CasinoGame, Casino, CasinoTheme } from "../types";
 import { Modal } from "../components/ui/modal";
 import { GamesLobby } from "../components/lobby/GamesLobby";
-import { isBigGame } from "../lib/lobby";
 import { GameSettingsModal } from "../components/GameSettingsModal";
 import { CoverPicker } from "../components/CoverPicker";
 import { ChipLedgerPanel } from "../components/ChipLedgerPanel";
 import { GAME_ART } from "../lib/gameArt";
-import { DEFAULT_SLOTS_DESIGN_ID } from "../lib/slotsDesigns";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
 
 // Frosted-glass surface + glow, matching the homepage's glassmorphic redesign.
@@ -39,32 +31,8 @@ const CTA_GRADIENT = "bg-gradient-to-r from-primary to-indigo-400 hover:opacity-
 
 // Game types with a real playable UI. Others can be enabled by the owner
 // but won't show on this page until they're implemented.
-const PLAYABLE_GAME_IDS = new Set(["blackjack", "roulette", "dice", "mines", "slots", "plinko", "tumble", "olympus"]);
-const MANAGED_GAME_IDS = ["blackjack", "slots", "tumble", "olympus", "roulette", "dice", "mines", "plinko"];
-
-// Mirrors supabase/functions/slots/engine.ts's ALLOWED_REWARD_MODES /
-// GameSettingsModal.tsx's copy of the same table. GameSettingsModal always
-// saves a self-consistent (boardSize, rewardMode) pair, so this only
-// matters for a settings row edited outside that modal (e.g. directly via
-// the DB by the casino's own owner) — resolving through the gate here
-// keeps what's passed into <Slots> consistent with what the server will
-// actually resolve, rather than trusting a possibly-stale rewardMode on
-// its own.
-const SLOTS_ALLOWED_REWARD_MODES: Record<
-  "3x3" | "3x4" | "5x3" | "3x6" | "4x6",
-  ("single_row" | "full_board")[]
-> = {
-  "3x3": ["single_row"],
-  "3x4": ["single_row"],
-  "5x3": ["single_row", "full_board"],
-  "3x6": ["single_row", "full_board"],
-  "4x6": ["full_board"],
-};
-
-function resolveSlotsRewardMode(settings: SlotsInstanceSettings | undefined, boardSize: keyof typeof SLOTS_ALLOWED_REWARD_MODES) {
-  const allowed = SLOTS_ALLOWED_REWARD_MODES[boardSize];
-  return settings?.rewardMode === "full_board" && allowed.includes("full_board") ? "full_board" : allowed[0];
-}
+const PLAYABLE_GAME_IDS = new Set(["blackjack", "roulette", "dice", "mines", "slots", "plinko", "tumble", "olympus", "tug_of_war"]);
+const MANAGED_GAME_IDS = ["blackjack", "slots", "tumble", "olympus", "roulette", "dice", "mines", "plinko", "tug_of_war"];
 
 type OwnerTab = "games" | "members" | "stats" | "trades" | "settings";
 
@@ -101,8 +69,6 @@ export function CasinoDashboard() {
   const { listGameTypes, listCasinoGames, createGame, updateGame, deleteGame, setGameFeatured } = useGames();
   const [gameTypes, setGameTypes] = useState<GameType[]>([]);
   const [casinoGames, setCasinoGames] = useState<CasinoGame[]>([]);
-  const [activeGame, setActiveGame] = useState<CasinoGame | null>(null);
-  const activeSlotsBoardSize = (activeGame?.settings as SlotsInstanceSettings | undefined)?.boardSize ?? "5x3";
 
   useEffect(() => {
     if (!currentCasino) return;
@@ -123,6 +89,46 @@ export function CasinoDashboard() {
   const isAgent = membership?.role === "agent";
   const canManageMembers = isOwner || isAdmin;
   const canViewMembers = canManageMembers || isAgent;
+
+  // Admins see a dot on the Trades tab while any chip request is pending.
+  // Any insert/update on the casino's chip_requests (migration 055) triggers a
+  // refetch; a slow poll covers a dropped realtime connection, and
+  // ChipLedgerPanel reports changes it makes itself so the dot clears the
+  // moment the last request is resolved.
+  const { listChipRequests } = useChipRequests();
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
+  useEffect(() => {
+    if (!canManageMembers || !currentCasino) {
+      setPendingRequestCount(0);
+      return;
+    }
+    const casinoId = currentCasino.id;
+    let cancelled = false;
+    const refresh = () => {
+      listChipRequests(casinoId)
+        .then((reqs) => { if (!cancelled) setPendingRequestCount(reqs.length); })
+        .catch(() => {});
+    };
+    refresh();
+    const channel = supabase
+      .channel(`chip-requests-${casinoId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "chip_requests", filter: `casino_id=eq.${casinoId}` },
+        refresh,
+      )
+      .subscribe();
+    const interval = window.setInterval(refresh, 180_000);
+    const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      supabase.removeChannel(channel);
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // listChipRequests omitted: useChipRequests() returns a fresh function every render.
+  }, [canManageMembers, currentCasino?.id]);
 
   useEffect(() => {
     if (!canViewMembers || !currentCasino || activeTab !== "members") return;
@@ -151,20 +157,12 @@ export function CasinoDashboard() {
     });
   }
 
-  async function handlePlayGame(instance: CasinoGame) {
+  function handlePlayGame(instance: CasinoGame) {
     if (!currentCasino) return;
-    // Big games take over the whole screen on a route of their own; the quick
-    // games open in the modal below. CasinoGame refetches the row itself, so
-    // there's nothing to reload here first.
-    if (isBigGame(instance.game_type_id)) {
-      navigate(`/casino/${currentCasino.slug}/play/${instance.id}`);
-      return;
-    }
-    // Refetch so a player always sees the admin's latest bet limits when
-    // starting a new session, rather than whatever was loaded on page load.
-    const fresh = await listCasinoGames(currentCasino.id);
-    setCasinoGames(fresh);
-    setActiveGame(fresh.find((g) => g.id === instance.id) ?? instance);
+    // Every game plays fullscreen on its own route. CasinoGame refetches the
+    // row itself, so the player always sits down to the admin's latest bet
+    // limits and there's nothing to reload here first.
+    navigate(`/casino/${currentCasino.slug}/play/${instance.id}`);
   }
 
   async function handleJoin() {
@@ -379,7 +377,12 @@ export function CasinoDashboard() {
             <StatsTab casinoId={currentCasino.id} casinoGames={casinoGames} gameTypes={gameTypes} />
           )}
           {activeTab === "trades" && (
-            <ChipLedgerPanel casinoId={currentCasino.id} showUserColumn={canViewMembers} canManage={canManageMembers} />
+            <ChipLedgerPanel
+              casinoId={currentCasino.id}
+              showUserColumn={canViewMembers}
+              canManage={canManageMembers}
+              onPendingChange={canManageMembers ? setPendingRequestCount : undefined}
+            />
           )}
           {canManageMembers && activeTab === "settings" && (
             <SettingsTab
@@ -416,98 +419,10 @@ export function CasinoDashboard() {
           activeTab={activeTab}
           onChange={setActiveTab}
           tabs={canManageMembers ? ADMIN_TABS : isAgent ? AGENT_TABS : MEMBER_TABS}
+          badges={{ trades: canManageMembers && pendingRequestCount > 0 }}
         />
       )}
 
-      {/* Game modal */}
-      {activeGame && currentCasino && (
-        <Modal onClose={() => setActiveGame(null)} size="xl" dismissible={false} backdropToggle>
-          {activeGame.game_type_id === "blackjack" && (
-            <Blackjack
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-          {activeGame.game_type_id === "roulette" && (
-            <Roulette
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-          {activeGame.game_type_id === "dice" && (
-            <Dice
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-          {activeGame.game_type_id === "mines" && (
-            <Mines
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-          {activeGame.game_type_id === "slots" && (
-            <Slots
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              rewardMode={resolveSlotsRewardMode(activeGame.settings as SlotsInstanceSettings, activeSlotsBoardSize)}
-              boardSize={activeSlotsBoardSize}
-              // Mirrors the slots edge function's DEFAULT_HOUSE_EDGE fallback
-              // (supabase/functions/slots/engine.ts) for pre-existing rows.
-              houseEdge={(activeGame.settings as SlotsInstanceSettings)?.houseEdge ?? 0.02}
-              design={(activeGame.settings as SlotsInstanceSettings)?.design ?? DEFAULT_SLOTS_DESIGN_ID}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-          {activeGame.game_type_id === "tumble" && (
-            <Tumble
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              // Mirrors the tumble edge function's DEFAULT_HOUSE_EDGE
-              // fallback (supabase/functions/tumble/engine.ts) for rows whose
-              // settings an admin hasn't touched yet.
-              houseEdge={(activeGame.settings as TumbleInstanceSettings)?.houseEdge ?? 0.03}
-              design={(activeGame.settings as TumbleInstanceSettings)?.design ?? DEFAULT_SLOTS_DESIGN_ID}
-              // Passed raw: Tumble normalises it (missing fields, and the
-              // pre-2026-08-30 minBet/maxBet names) via resolveFreeSpins.
-              freeSpins={(activeGame.settings as TumbleInstanceSettings)?.freeSpins}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-          {activeGame.game_type_id === "plinko" && (
-            <Plinko
-              casinoId={currentCasino.id}
-              gameId={activeGame.id}
-              balance={membership?.balance ?? 0}
-              minBet={activeGame.min_bet}
-              maxBet={activeGame.max_bet}
-              onExit={() => setActiveGame(null)}
-            />
-          )}
-        </Modal>
-      )}
 
       {/* Member popup */}
       {selectedMember && currentCasino && (
@@ -563,10 +478,12 @@ function CasinoBottomNav({
   activeTab,
   onChange,
   tabs,
+  badges = {},
 }: {
   activeTab: OwnerTab;
   onChange: (tab: OwnerTab) => void;
   tabs: { id: OwnerTab; label: string; icon: React.ElementType }[];
+  badges?: Partial<Record<OwnerTab, boolean>>;
 }) {
   const items = tabs;
 
@@ -585,7 +502,7 @@ function CasinoBottomNav({
                 active ? "text-foreground" : "text-muted-foreground hover:text-foreground/80",
               )}
             >
-              <Icon className={cn("h-[21px] w-[21px]", active && "text-primary")} strokeWidth={2} />
+              <TabIcon icon={Icon} active={active} dot={!!badges[id]} />
               {label}
             </button>
           );
@@ -606,7 +523,7 @@ function CasinoBottomNav({
                   active ? "text-foreground" : "text-muted-foreground hover:text-foreground/80",
                 )}
               >
-                <Icon className={cn("h-[21px] w-[21px]", active && "text-primary")} strokeWidth={2} />
+                <TabIcon icon={Icon} active={active} dot={!!badges[id]} />
                 {label}
               </button>
             );
@@ -614,6 +531,20 @@ function CasinoBottomNav({
         </nav>
       </div>
     </>
+  );
+}
+
+function TabIcon({ icon: Icon, active, dot }: { icon: React.ElementType; active: boolean; dot: boolean }) {
+  return (
+    <span className="relative">
+      <Icon className={cn("h-[21px] w-[21px]", active && "text-primary")} strokeWidth={2} />
+      {dot && (
+        <span
+          aria-label="Pending chip requests"
+          className="absolute -top-0.5 -right-1 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-card"
+        />
+      )}
+    </span>
   );
 }
 

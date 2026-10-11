@@ -194,8 +194,7 @@ export function Dice({ casinoId, gameId, balance: initialBalance, minBet, maxBet
 
   return (
     <div
-      className="relative bg-card rounded-2xl overflow-hidden flex flex-col mx-auto h-screen h-[var(--app-vvh,100dvh)] sm:h-[min(90vh,680px)]"
-      style={{ width: "min(98vw, 1100px)" }}
+      className="relative bg-card overflow-hidden flex flex-col w-full h-screen h-[var(--app-vvh,100dvh)]"
     >
       <DiceStyles />
       <div className="flex items-center justify-between px-5 py-3 border-b border-border shrink-0">
