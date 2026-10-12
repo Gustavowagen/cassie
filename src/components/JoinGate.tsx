@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { supabase } from "../lib/supabase";
@@ -32,6 +32,14 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Latest casino id, so a response for a casino we've since left (or after
+  // unmount, when it is null) is dropped.
+  const casinoIdRef = useRef<string | null>(casino.id);
+  useEffect(() => {
+    casinoIdRef.current = casino.id;
+    return () => { casinoIdRef.current = null; };
+  }, [casino.id]);
+
   const isPrivate = casino.is_private;
   const pending = request?.status === "pending";
 
@@ -56,8 +64,23 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
     if (!isPrivate) return;
     let cancelled = false;
     getMyJoinRequest(casino.id)
-      .then((r) => { if (!cancelled) setRequest(r); })
-      .catch(() => {});
+      .then(async (r) => {
+        if (cancelled) return;
+        // Already accepted and still a member: go straight in. No row means
+        // they were removed since, so the form is right.
+        if (r?.status === "accepted") {
+          const member = await fetchMembership();
+          if (cancelled) return;
+          if (member) {
+            onJoined(member);
+            return;
+          }
+        }
+        setRequest(r);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(messageOf(err, "Failed to load your request"));
+      });
     return () => { cancelled = true; };
     // getMyJoinRequest omitted: useJoinRequests() returns a fresh function every render.
   }, [casino.id, isPrivate]);
@@ -69,12 +92,16 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
       getMyJoinRequest(casino.id)
         .then(async (r) => {
           if (cancelled) return;
+          // Leave an accepted request looking pending until the membership is
+          // in hand: flipping it early would stop this effect (and the poll)
+          // before onJoined runs. A missing row or failed fetch retries next tick.
+          if (r?.status === "accepted") {
+            const member = await fetchMembership();
+            if (cancelled || !member) return;
+            onJoined(member);
+            return;
+          }
           setRequest(r);
-          if (r?.status !== "accepted") return;
-          const member = await fetchMembership();
-          if (cancelled) return;
-          if (member) onJoined(member);
-          else setError("Your request was accepted, but we couldn't load your membership. Please refresh.");
         })
         .catch(() => {});
     };
@@ -107,13 +134,15 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
     setError(null);
     try {
       await requestToJoin(casino.id, code);
-      setRequest(await getMyJoinRequest(casino.id));
+      const r = await getMyJoinRequest(casino.id);
+      if (casinoIdRef.current === casino.id) setRequest(r);
     } catch (err: unknown) {
+      if (casinoIdRef.current !== casino.id) return;
       const message = messageOf(err, "Failed to send request");
       if (message.includes("club is open")) onCasinoChanged();
       else setError(message);
     } finally {
-      setBusy(false);
+      if (casinoIdRef.current === casino.id) setBusy(false);
     }
   }
 
@@ -123,11 +152,12 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
     setError(null);
     try {
       await cancelJoinRequest(request.id);
-      setRequest(await getMyJoinRequest(casino.id));
+      const r = await getMyJoinRequest(casino.id);
+      if (casinoIdRef.current === casino.id) setRequest(r);
     } catch (err: unknown) {
-      setError(messageOf(err, "Failed to cancel request"));
+      if (casinoIdRef.current === casino.id) setError(messageOf(err, "Failed to cancel request"));
     } finally {
-      setBusy(false);
+      if (casinoIdRef.current === casino.id) setBusy(false);
     }
   }
 
