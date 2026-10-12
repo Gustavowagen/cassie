@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { useJoinRequests } from "../../hooks/useJoinRequests";
-import { avatarGradient, initialsOf } from "../../lib/utils";
+import { avatarGradient, errorMessage, initialsOf } from "../../lib/utils";
 import type { JoinRequest } from "../../types";
 
 // Same frosted-glass surface as the members table in CasinoDashboard.
@@ -38,7 +38,7 @@ export function JoinRequestsPanel({
       setRequests(list);
       onCountChange(list.length);
     } catch (e) {
-      if (loadSeq.current === seq) setError(errorMessage(e));
+      if (loadSeq.current === seq) setError(errorMessage(e, "Something went wrong"));
     }
   }
 
@@ -63,7 +63,7 @@ export function JoinRequestsPanel({
       else await denyJoinRequest(request.id);
       accepted = kind === "accept";
     } catch (e) {
-      setError(errorMessage(e));
+      setError(errorMessage(e, "Something went wrong"));
     }
     // Refetch either way: a failed action usually means someone else already
     // resolved the request, so the row should disappear.
@@ -117,11 +117,4 @@ export function JoinRequestsPanel({
       )}
     </div>
   );
-}
-
-// Supabase errors are plain objects with a message, not Error instances.
-function errorMessage(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  const msg = (e as { message?: unknown } | null)?.message;
-  return typeof msg === "string" && msg ? msg : "Something went wrong";
 }

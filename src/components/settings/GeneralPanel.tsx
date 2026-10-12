@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useJoinRequests } from "../../hooks/useJoinRequests";
 import type { Casino } from "../../types";
-import { cn } from "../../lib/utils";
+import { cn, errorMessage } from "../../lib/utils";
 
 const OPTIONS: { isPrivate: boolean; label: string; description: string }[] = [
   { isPrivate: false, label: "Open", description: "Anyone can join instantly." },
@@ -31,7 +31,7 @@ export function GeneralPanel({
       onSaved(next);
     } catch (err) {
       setIsPrivate(previous);
-      setError(err instanceof Error ? err.message : "Could not save");
+      setError(errorMessage(err, "Could not save"));
     } finally {
       setSaving(false);
     }

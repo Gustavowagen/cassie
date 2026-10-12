@@ -87,11 +87,14 @@ A club is Open or Private. Private means a user must type the club's join code a
 send a request, which the owner or an admin accepts or denies. Migrations 060-062.
 
 - `casinos.is_private` (default `false`, so existing clubs stay open) is written
-  only by the `set_casino_privacy` RPC (owner/admin) — never through a direct
-  `casinos` update or via `settings`. Edited under **Settings → General**
+  only through the `set_casino_privacy` RPC (owner/admin), by convention: admins
+  cannot update `casinos` at all and the settings screens save whole objects, but
+  RLS does not stop the owner's direct update, so never write it that way or via
+  `settings`. Edited under **Settings → General**
   (`src/components/settings/GeneralPanel.tsx`).
 - `join_requests` is RPC-only: `request_to_join`, `cancel_join_request`,
-  `accept_join_request`, `deny_join_request`. Owners/admins get a select policy
+  `accept_join_request`, `deny_join_request`, `list_join_requests`,
+  `get_my_join_request`. Owners/admins get a select policy
   (for realtime) only; the client never writes to the table. Client access is
   `src/hooks/useJoinRequests.ts`.
 - `join_casino` is the gate for open clubs and refuses private ones
@@ -106,6 +109,9 @@ send a request, which the owner or an admin accepts or denies. Migrations 060-06
   `usePendingCount` in `CasinoDashboard.tsx` drives the dot on the Members nav
   item. Bell messages live in `src/lib/notifications.ts`; tiles show a `Private`
   badge (`CasinoTile.tsx`).
+- The join code is not a secret: the `casinos` select policy is public and Browse
+  searches by code. Admin approval is the only real gate for a private club —
+  never treat the code as a security boundary.
 - `settings.allowPublicJoin` is legacy and unused — do not read or write it.
 
 ## Adding a New Game

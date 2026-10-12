@@ -5,6 +5,15 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+// Supabase errors are plain objects with a message, not Error instances.
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) return err.message;
+  if (err && typeof err === "object" && "message" in err && typeof err.message === "string") {
+    return err.message;
+  }
+  return fallback;
+}
+
 export function formatChips(amount: number): string {
   return amount.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 }

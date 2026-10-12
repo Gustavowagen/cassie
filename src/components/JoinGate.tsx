@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import { useAuthStore } from "../stores/authStore";
 import { useCasino } from "../hooks/useCasino";
 import { useJoinRequests } from "../hooks/useJoinRequests";
+import { errorMessage } from "../lib/utils";
 import type { Casino, CasinoMember, MyJoinRequest } from "../types";
 
 interface Props {
@@ -14,14 +15,6 @@ interface Props {
 }
 
 const POLL_MS = 20_000;
-
-// Supabase errors are plain objects with a message, not Error instances.
-function messageOf(err: unknown, fallback: string): string {
-  if (err && typeof err === "object" && "message" in err && typeof err.message === "string") {
-    return err.message;
-  }
-  return fallback;
-}
 
 export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
   const { user } = useAuthStore();
@@ -79,7 +72,7 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
         setRequest(r);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(messageOf(err, "Failed to load your request"));
+        if (!cancelled) setError(errorMessage(err, "Failed to load your request"));
       });
     return () => { cancelled = true; };
     // getMyJoinRequest omitted: useJoinRequests() returns a fresh function every render.
@@ -121,11 +114,14 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
     setError(null);
     try {
       const member = await joinCasino(casino.id);
-      onJoined(member);
+      if (casinoIdRef.current === casino.id) onJoined(member);
     } catch (err: unknown) {
-      setError(messageOf(err, "Failed to join"));
+      if (casinoIdRef.current !== casino.id) return;
+      const message = errorMessage(err, "Failed to join");
+      if (message.includes("club is private")) onCasinoChanged();
+      else setError(message);
     } finally {
-      setBusy(false);
+      if (casinoIdRef.current === casino.id) setBusy(false);
     }
   }
 
@@ -138,7 +134,7 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
       if (casinoIdRef.current === casino.id) setRequest(r);
     } catch (err: unknown) {
       if (casinoIdRef.current !== casino.id) return;
-      const message = messageOf(err, "Failed to send request");
+      const message = errorMessage(err, "Failed to send request");
       if (message.includes("club is open")) onCasinoChanged();
       else setError(message);
     } finally {
@@ -155,7 +151,7 @@ export function JoinGate({ casino, onJoined, onCasinoChanged }: Props) {
       const r = await getMyJoinRequest(casino.id);
       if (casinoIdRef.current === casino.id) setRequest(r);
     } catch (err: unknown) {
-      if (casinoIdRef.current === casino.id) setError(messageOf(err, "Failed to cancel request"));
+      if (casinoIdRef.current === casino.id) setError(errorMessage(err, "Failed to cancel request"));
     } finally {
       if (casinoIdRef.current === casino.id) setBusy(false);
     }

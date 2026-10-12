@@ -359,6 +359,7 @@ export function CasinoDashboard() {
       {/* Logged in, not a member */}
       {user && !isMember && !isOwner && (
         <JoinGate
+          key={currentCasino.id}
           casino={currentCasino}
           onJoined={setMembership}
           onCasinoChanged={() => getCasinoBySlug(currentCasino.slug).then((c) => c && setCasino(c))}
