@@ -17,6 +17,8 @@ import {
   FREE_SPINS_FAIR_MULTIPLIER,
   FREE_SPINS_MULTIPLIER,
   FREE_SPINS_PAY_SCALE,
+  MAX_STAKE,
+  maxStakeFor,
   HOUSE_EDGE_OPTIONS,
   DEFAULT_HOUSE_EDGE,
   MIN_HOUSE_EDGE,
@@ -531,6 +533,14 @@ describe("the house edge", () => {
     for (const edge of HOUSE_EDGE_OPTIONS) {
       expect(resolveHouseEdge(JSON.parse(JSON.stringify({ houseEdge: edge })))).toBe(edge);
     }
+  });
+});
+
+describe("the stake cap", () => {
+  it("caps a spin at 1,000,000 whatever the instance allows", () => {
+    expect(MAX_STAKE).toBe(1_000_000);
+    expect(maxStakeFor(10_000_000)).toBe(1_000_000);
+    expect(maxStakeFor(500)).toBe(500);
   });
 });
 

@@ -7,6 +7,7 @@ import { SLOTS_DESIGNS, DEFAULT_SLOTS_DESIGN_ID, getSlotsDesign } from "../lib/s
 import {
   FREE_SPINS_COUNT as OLYMPUS_FREE_SPINS_COUNT,
   HOUSE_EDGE_OPTIONS as OLYMPUS_HOUSE_EDGE_OPTIONS,
+  MAX_STAKE as OLYMPUS_MAX_STAKE,
   freeSpinsCostMultiplier,
 } from "../lib/olympusEngine";
 
@@ -106,6 +107,9 @@ export function GameSettingsModal({
   // (freeSpinsCostMultiplier in supabase/functions/olympus/engine.ts), so an
   // admin has no price or count to set.
   const isOlympus = gameTypeId === "olympus";
+  // Olympus caps its stake lower than every other game (its engine's
+  // MAX_STAKE), since a free-spins batch costs 100x the stake.
+  const maxBetCeiling = isOlympus ? OLYMPUS_MAX_STAKE : MAX_BET_CEILING;
   const hasSkin = isSlots || isTumble;
   const edgeOptions: readonly HouseEdge[] = isOlympus
     ? OLYMPUS_HOUSE_EDGE_OPTIONS
@@ -182,7 +186,7 @@ export function GameSettingsModal({
     isFinite(minBet) &&
     minBet >= MIN_BET_FLOOR &&
     isFinite(maxBet) &&
-    maxBet <= MAX_BET_CEILING &&
+    maxBet <= maxBetCeiling &&
     maxBet >= minBet;
   const freeSpinsMinCost = parseFloat(freeSpinsMinCostText);
   const freeSpinsMaxCost = parseFloat(freeSpinsMaxCostText);
@@ -325,7 +329,7 @@ export function GameSettingsModal({
               id="game-settings-min-bet"
               type="number"
               min={MIN_BET_FLOOR}
-              max={MAX_BET_CEILING}
+              max={maxBetCeiling}
               step="any"
               value={minBetText}
               onChange={(e) => setMinBetText(e.target.value)}
@@ -339,7 +343,7 @@ export function GameSettingsModal({
               id="game-settings-max-bet"
               type="number"
               min={MIN_BET_FLOOR}
-              max={MAX_BET_CEILING}
+              max={maxBetCeiling}
               step="any"
               value={maxBetText}
               onChange={(e) => setMaxBetText(e.target.value)}
@@ -349,7 +353,7 @@ export function GameSettingsModal({
           </div>
           {!betRangeValid && (
             <p className="col-span-2 text-xs text-destructive">
-              Min bet must be at least {MIN_BET_FLOOR}, max bet can't exceed {MAX_BET_CEILING.toLocaleString()}, and max bet must be at least the min bet.
+              Min bet must be at least {MIN_BET_FLOOR}, max bet can't exceed {maxBetCeiling.toLocaleString()}, and max bet must be at least the min bet.
             </p>
           )}
         </div>

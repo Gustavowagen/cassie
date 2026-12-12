@@ -7,6 +7,7 @@ import {
   resolveHouseEdge,
   freeSpinsEnabled,
   freeSpinsCost,
+  maxStakeFor,
   FREE_SPINS_COUNT,
   type OlympusRound,
   type OlyFreeSpinsBatch,
@@ -130,8 +131,9 @@ async function handleSpin(
     return json({ error: "Invalid bet" }, 400);
   }
   const validBet = roundMoney(bet);
-  if (validBet < Number(cg.min_bet) || validBet > Number(cg.max_bet)) {
-    return json({ error: `Bet must be between ${cg.min_bet} and ${cg.max_bet}` }, 400);
+  const maxBet = maxStakeFor(Number(cg.max_bet));
+  if (validBet < Number(cg.min_bet) || validBet > maxBet) {
+    return json({ error: `Bet must be between ${cg.min_bet} and ${maxBet}` }, 400);
   }
   if (validBet > member.balance) return json({ error: "Insufficient balance" }, 400);
 
@@ -177,8 +179,9 @@ async function handleBuyFreeSpins(
     return json({ error: "Invalid bet" }, 400);
   }
   const validBet = roundMoney(bet);
-  if (validBet < Number(cg.min_bet) || validBet > Number(cg.max_bet)) {
-    return json({ error: `Bet must be between ${cg.min_bet} and ${cg.max_bet}` }, 400);
+  const maxBet = maxStakeFor(Number(cg.max_bet));
+  if (validBet < Number(cg.min_bet) || validBet > maxBet) {
+    return json({ error: `Bet must be between ${cg.min_bet} and ${maxBet}` }, 400);
   }
 
   const cost = freeSpinsCost(validBet);

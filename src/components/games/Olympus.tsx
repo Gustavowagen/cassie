@@ -9,6 +9,7 @@ import { useOlympus } from "../../hooks/useOlympus";
 import { olympusInfo } from "../../lib/gameInfo";
 import {
   DEFAULT_HOUSE_EDGE,
+  MAX_STAKE,
   freeSpinsCost as priceOfBatch,
   roundMoney,
   type OlyFreeSpinsBatch,
@@ -44,7 +45,7 @@ const LOWER_STEP_MS = 120;
 /**
  * The stake ladder the bet coins walk, before the instance's limits narrow it.
  * A 1 / 2 / 5 progression per decade across the full range a casino_games row
- * can be configured to (0.001 up to 10,000,000): coarse enough that a handful
+ * can be configured to (0.001 up to MAX_STAKE, 1,000,000): coarse enough that a handful
  * of clicks crosses ten orders of magnitude, but with three stops in every
  * decade. Same reasoning as Tumble's COST_LADDER, which solves the same
  * problem for its purchase price.
@@ -52,8 +53,8 @@ const LOWER_STEP_MS = 120;
 const STAKE_LADDER = [
   0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50,
   100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000, 200_000,
-  500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000,
-];
+  500_000, 1_000_000,
+].filter((v) => v <= MAX_STAKE);
 
 /**
  * The ladder narrowed to one instance's bet limits. Both limits are always

@@ -31,6 +31,19 @@ export const MIN_HOUSE_EDGE = HOUSE_EDGE_OPTIONS[0];
 export const MAX_HOUSE_EDGE = HOUSE_EDGE_OPTIONS[HOUSE_EDGE_OPTIONS.length - 1];
 export const DEFAULT_HOUSE_EDGE = 0.03;
 
+/**
+ * The largest per-spin stake Olympus accepts, whatever the instance's own
+ * max_bet says — lower than the 10,000,000 every other game allows, because a
+ * free-spins batch costs 100x the stake. The edge function enforces it on both
+ * spins and buys; the admin settings and the stake ladder read it from here.
+ */
+export const MAX_STAKE = 1_000_000;
+
+/** The instance's max_bet, capped at MAX_STAKE. */
+export function maxStakeFor(instanceMaxBet: number): number {
+  return Math.min(instanceMaxBet, MAX_STAKE);
+}
+
 export type OlyGemId = "sapphire" | "emerald" | "amethyst" | "ruby";
 export type OlyHighId = "chalice" | "helmet" | "coin" | "bolt";
 export type OlySymbolId = OlyGemId | OlyHighId;
