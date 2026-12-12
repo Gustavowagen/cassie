@@ -42,6 +42,7 @@ describe("the client engine", () => {
       "edgeScale",
       "freeSpinsCost",
       "freeSpinsCostMultiplier",
+      "FREE_SPINS_PAY_SCALE",
       "isOrb",
       "makeRng",
       "playRound",

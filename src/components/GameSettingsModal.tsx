@@ -6,6 +6,7 @@ import { Label } from "./ui/label";
 import { SLOTS_DESIGNS, DEFAULT_SLOTS_DESIGN_ID, getSlotsDesign } from "../lib/slotsDesigns";
 import {
   FREE_SPINS_COUNT as OLYMPUS_FREE_SPINS_COUNT,
+  HOUSE_EDGE_OPTIONS as OLYMPUS_HOUSE_EDGE_OPTIONS,
   freeSpinsCostMultiplier,
 } from "../lib/olympusEngine";
 
@@ -47,7 +48,8 @@ const REWARD_MODES = [
 // (supabase/functions/tumble/engine.ts), so it gets its own list rather than
 // sharing slots'.
 const HOUSE_EDGE_OPTIONS = [0, 0.01, 0.02, 0.03, 0.04, 0.05] as const;
-// Tumble and Olympus share this list: both engines omit 0% deliberately.
+// Tumble's engine omits 0% deliberately. Olympus offers only 1/3/5% and reads
+// its menu straight off its engine (OLYMPUS_HOUSE_EDGE_OPTIONS).
 const NO_ZERO_HOUSE_EDGE_OPTIONS = [0.01, 0.02, 0.03, 0.04, 0.05] as const;
 type HouseEdge = (typeof HOUSE_EDGE_OPTIONS)[number];
 
@@ -105,8 +107,11 @@ export function GameSettingsModal({
   // admin has no price or count to set.
   const isOlympus = gameTypeId === "olympus";
   const hasSkin = isSlots || isTumble;
-  const edgeOptions: readonly HouseEdge[] =
-    isTumble || isOlympus ? NO_ZERO_HOUSE_EDGE_OPTIONS : HOUSE_EDGE_OPTIONS;
+  const edgeOptions: readonly HouseEdge[] = isOlympus
+    ? OLYMPUS_HOUSE_EDGE_OPTIONS
+    : isTumble
+      ? NO_ZERO_HOUSE_EDGE_OPTIONS
+      : HOUSE_EDGE_OPTIONS;
 
   const [name, setName] = useState(initialName);
   const [minBetText, setMinBetText] = useState(String(initialMinBet));
@@ -436,7 +441,7 @@ export function GameSettingsModal({
         {(hasSkin || isOlympus) && (
           <div>
             <Label>House edge</Label>
-            <div className={`mt-1.5 grid gap-1.5 ${edgeOptions.length === 5 ? "grid-cols-5" : "grid-cols-6"}`}>
+            <div className={`mt-1.5 grid gap-1.5 ${edgeOptions.length === 3 ? "grid-cols-3" : edgeOptions.length === 5 ? "grid-cols-5" : "grid-cols-6"}`}>
               {edgeOptions.map((option) => (
                 <button
                   key={option}

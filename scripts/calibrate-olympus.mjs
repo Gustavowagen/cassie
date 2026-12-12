@@ -62,7 +62,9 @@ console.log(
   `free spins: ${batches.toLocaleString()} batches ` +
     `(${(batches * FREE_SPINS_COUNT).toLocaleString()} spins)…`
 );
-const fs = stats(batches, () => playFreeSpins(rng).totalWin);
+// payScale 1: FREE_SPINS_BASELINE_EV is the RAW batch, before
+// FREE_SPINS_PAY_SCALE lifts it to the 100x price.
+const fs = stats(batches, () => playFreeSpins(rng, undefined, FREE_SPINS_COUNT, 1).totalWin);
 
 const costMultiplier = fs.mean / base.mean;
 
@@ -82,7 +84,8 @@ console.log(`
   took                    ${fs.seconds.toFixed(1)}s
 
 --- what this prices -----------------------------------------
-  buy costs               ${costMultiplier.toFixed(4)}x the per-spin stake
+  raw fair price          ${costMultiplier.toFixed(4)}x the per-spin stake
+  pay scale at 100x price ${(100 / costMultiplier).toFixed(4)}
   realized RTP at 3%      base ${((1 - 0.03)).toFixed(4)} / feature ${((fs.mean / base.mean / costMultiplier) * (1 - 0.03)).toFixed(4)}
 
 --- paste into engine.ts -------------------------------------

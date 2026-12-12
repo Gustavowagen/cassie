@@ -16,6 +16,7 @@ import {
   FREE_SPINS_BASELINE_EV,
   FREE_SPINS_FAIR_MULTIPLIER,
   FREE_SPINS_MULTIPLIER,
+  FREE_SPINS_PAY_SCALE,
   HOUSE_EDGE_OPTIONS,
   DEFAULT_HOUSE_EDGE,
   MIN_HOUSE_EDGE,
@@ -496,8 +497,8 @@ describe("playFreeSpins", () => {
 });
 
 describe("the house edge", () => {
-  it("offers 1%-5% and defaults to 3%", () => {
-    expect(HOUSE_EDGE_OPTIONS).toEqual([0.01, 0.02, 0.03, 0.04, 0.05]);
+  it("offers 1%, 3% and 5% and defaults to 3%", () => {
+    expect(HOUSE_EDGE_OPTIONS).toEqual([0.01, 0.03, 0.05]);
     expect(DEFAULT_HOUSE_EDGE).toBe(0.03);
     // No 0% option: Olympus always keeps an edge.
     expect(MIN_HOUSE_EDGE).toBeGreaterThan(0);
@@ -510,7 +511,11 @@ describe("the house edge", () => {
   });
 
   it("coerces anything off the menu to the default", () => {
-    expect(resolveHouseEdge({ houseEdge: 0.02 })).toBe(0.02);
+    expect(resolveHouseEdge({ houseEdge: 0.01 })).toBe(0.01);
+    expect(resolveHouseEdge({ houseEdge: 0.05 })).toBe(0.05);
+    // 2% and 4% were on the old menu; a row still carrying one runs at 3%.
+    expect(resolveHouseEdge({ houseEdge: 0.02 })).toBe(DEFAULT_HOUSE_EDGE);
+    expect(resolveHouseEdge({ houseEdge: 0.04 })).toBe(DEFAULT_HOUSE_EDGE);
     // The menu is the gate, not the admin UI: an edge nobody could pick in
     // the dropdown is not honoured just because it arrived in the row.
     expect(resolveHouseEdge({ houseEdge: 0 })).toBe(DEFAULT_HOUSE_EDGE);
@@ -545,58 +550,42 @@ describe("the free-spins switch", () => {
 });
 
 describe("what a batch costs", () => {
-  it("is the same multiple of the stake at every edge", () => {
+  it("is a flat 100x the stake at every edge", () => {
     // The (1 - edge) in the scaled pays cancels the (1 - edge) the price has
     // to return, so the price does not move with the edge — only what the
-    // spins pay does. See freeSpinsCostMultiplier's comment.
+    // spins pay does. See FREE_SPINS_FAIR_MULTIPLIER's comment.
+    expect(FREE_SPINS_MULTIPLIER).toBe(100);
     expect(freeSpinsCostMultiplier()).toBe(FREE_SPINS_MULTIPLIER);
-    expect(freeSpinsCost(10)).toBeCloseTo(roundMoney(10 * FREE_SPINS_MULTIPLIER), 4);
+    expect(freeSpinsCost(10)).toBe(1_000);
   });
 
-  it("charges a whole multiple of the stake", () => {
-    // Rounded off the calibrated figure on purpose, so a whole stake always
-    // buys at a whole price. See freeSpinsCostMultiplier's comment.
-    expect(Number.isInteger(freeSpinsCostMultiplier())).toBe(true);
+  it("lifts free-spin pays by exactly what makes the batch worth its price", () => {
+    // The raw batch is worth FREE_SPINS_FAIR_MULTIPLIER stakes before edge;
+    // the pay scale must close the gap to the 100x price, no more, no less.
+    expect(FREE_SPINS_FAIR_MULTIPLIER * FREE_SPINS_PAY_SCALE).toBeCloseTo(FREE_SPINS_MULTIPLIER, 9);
+    expect(FREE_SPINS_PAY_SCALE).toBeGreaterThan(1);
   });
 
-  it("stays within a percent of the mathematically fair price", () => {
-    // The rounding above is only allowed to move the price by a rounding
-    // error's worth. Anything larger is a calibration bug, not a tidy number.
-    const drift = Math.abs(freeSpinsCostMultiplier() / FREE_SPINS_FAIR_MULTIPLIER - 1);
-    expect(drift).toBeLessThan(0.01);
+  it("scales every free-spin pay, and nothing else, by FREE_SPINS_PAY_SCALE", () => {
+    // Same seed with and without the scale: identical boards and orbs,
+    // pays in a fixed ratio.
+    const raw = playFreeSpins(makeRng(2468), 0.03, 6, 1);
+    const sold = playFreeSpins(makeRng(2468), 0.03, 6);
+    sold.spins.forEach((spin, i) => {
+      const plain = raw.spins[i];
+      expect(spin.round.steps.map((s) => s.board)).toEqual(plain.round.steps.map((s) => s.board));
+      expect(spin.multiplierApplied).toBe(plain.multiplierApplied);
+      spin.round.steps.forEach((step, j) => {
+        expect(step.stepWin).toBeCloseTo(plain.round.steps[j].stepWin * FREE_SPINS_PAY_SCALE, 9);
+      });
+    });
   });
 
-  it("never prices a batch above the fair price", () => {
-    // Whichever way the rounding lands, it must not land in the house's
-    // favour: a bought batch may return slightly more than (1 - edge) of its
-    // price, never less.
-    expect(freeSpinsCostMultiplier()).toBeLessThanOrEqual(FREE_SPINS_FAIR_MULTIPLIER);
-  });
-
-  it("prices every whole-chip stake on the ladder at a whole number of chips", () => {
-    // Olympus's STAKE_LADDER is a 1 / 2 / 5 progression per decade, so these
-    // are the stops a player actually walks from 1 chip up.
-    const stakes = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1_000, 10_000, 1_000_000];
+  it("prices every stake on the ladder at a whole number of chips", () => {
+    const stakes = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 1_000, 1_000_000];
     for (const stake of stakes) {
       expect(Number.isInteger(freeSpinsCost(stake))).toBe(true);
     }
-    // Sub-chip stakes bill whole only where the price shares the fraction's
-    // factors. 58 is even, so the 0.5 stop still does; 70 was also a multiple
-    // of ten, so before the bank was gated the 0.1 and 0.2 stops did too, and
-    // now they don't. Pinned so the asymmetry is a recorded fact rather than a
-    // surprise — closing it would mean moving the price 3% off fair, in the
-    // house's favour, which the test above forbids outright.
-    expect(Number.isInteger(freeSpinsCost(0.5))).toBe(true);
-    expect(Number.isInteger(freeSpinsCost(0.2))).toBe(false);
-    expect(Number.isInteger(freeSpinsCost(0.1))).toBe(false);
-  });
-
-  it("prices a batch well above its per-spin stake", () => {
-    // Sanity rail on the calibration: fifteen spins whose multiplier persists
-    // are worth many times one spin, but not a thousand times.
-    expect(freeSpinsCostMultiplier()).toBeGreaterThan(15);
-    expect(freeSpinsCostMultiplier()).toBeLessThan(500);
-    expect(freeSpinsCost(10)).toBeCloseTo(roundMoney(10 * freeSpinsCostMultiplier()), 4);
   });
 });
 

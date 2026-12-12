@@ -450,11 +450,11 @@ export interface OlympusFreeSpinsResult {
  */
 export interface OlympusInstanceSettings {
   /**
-   * Fixed menu of 1%-5% in 1% steps — no 0% option, same as tumble.
-   * Missing/off-menu defaults to 0.03, resolved authoritatively by
-   * resolveHouseEdge in supabase/functions/olympus/engine.ts.
+   * Fixed menu of 1%, 3% or 5% — no 0% option. Missing/off-menu (including
+   * a 2% or 4% saved under the old menu) defaults to 0.03, resolved
+   * authoritatively by resolveHouseEdge in supabase/functions/olympus/engine.ts.
    */
-  houseEdge?: 0.01 | 0.02 | 0.03 | 0.04 | 0.05;
+  houseEdge?: 0.01 | 0.03 | 0.05;
   /**
    * Missing defaults to ENABLED — the feature buy is part of the game, not an
    * extra, so a freshly enabled row plays the whole thing. Only an explicit

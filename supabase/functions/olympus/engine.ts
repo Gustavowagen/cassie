@@ -22,9 +22,11 @@ export const MIN_MATCH = 8;
  */
 const MAX_STEPS = 200;
 
-// Admins pick one of these; 0% is deliberately absent, the same product
-// decision Tumble made — Olympus always keeps an edge of at least 1%.
-export const HOUSE_EDGE_OPTIONS = [0.01, 0.02, 0.03, 0.04, 0.05] as const;
+// Admins pick one of these three; 0% is deliberately absent, the same product
+// decision Tumble made — Olympus always keeps an edge of at least 1%. A row
+// saved under the old 1-5% menu with 2% or 4% falls back to the 3% default
+// (see resolveHouseEdge).
+export const HOUSE_EDGE_OPTIONS = [0.01, 0.03, 0.05] as const;
 export const MIN_HOUSE_EDGE = HOUSE_EDGE_OPTIONS[0];
 export const MAX_HOUSE_EDGE = HOUSE_EDGE_OPTIONS[HOUSE_EDGE_OPTIONS.length - 1];
 export const DEFAULT_HOUSE_EDGE = 0.03;
@@ -204,7 +206,7 @@ export const BASELINE_RTP = 1.0388484937004534;
 
 /**
  * Expected return of one FREE_SPINS_COUNT batch, in multiples of the PER-SPIN
- * stake, at scale 1. Far above 15x BASELINE_RTP because the bank persists:
+ * stake, at scale 1 and with no FREE_SPINS_PAY_SCALE. Far above 15x BASELINE_RTP because the bank persists:
  * every orb collected during the batch keeps multiplying every later win that
  * unlocks it. 2,000,000 simulated batches (30,000,000 spins): mean
  * 60.52463467506568, 95% interval ±0.164 (0.27% relative).
@@ -212,11 +214,11 @@ export const BASELINE_RTP = 1.0388484937004534;
  * It was 72.93 before playFreeSpins gated the bank on the spin in front of it
  * collecting an orb of its own. That gate costs the feature 17% of its value —
  * roughly a third of paying free spins land no orb, and those now pay flat
- * instead of riding whatever is banked — and the price below moves with it, so
- * a batch still returns (1 - houseEdge) of what it cost.
+ * instead of riding whatever is banked — and FREE_SPINS_PAY_SCALE below moves
+ * with it, so a batch still returns (1 - houseEdge) of what it cost.
  *
- * Together with BASELINE_RTP this prices a batch at 58.3x the per-spin stake
- * (see freeSpinsCostMultiplier). BASELINE_RTP itself is untouched by that
+ * Together with BASELINE_RTP this puts the raw batch's fair price at 58.3x the
+ * per-spin stake (FREE_SPINS_FAIR_MULTIPLIER). BASELINE_RTP itself is untouched by that
  * change — the base game has no bank — and the same run re-measured it at
  * 1.0430 ±1.2% over 2,000,000 rounds, consistent with the far tighter 40M
  * figure above, which is therefore the one kept.
@@ -234,8 +236,9 @@ export function edgeScale(houseEdge: number): number {
 }
 
 /**
- * The mathematically fair price of a batch, as a multiple of the per-spin
- * stake: 58.261 at the calibrated figures above.
+ * The mathematically fair price of a batch at the raw free-spin pays (no
+ * FREE_SPINS_PAY_SCALE), as a multiple of the per-spin stake: 58.261 at the
+ * calibrated figures above.
  *
  * Note it takes no edge: the (1 - houseEdge) in edgeScale cancels against the
  * (1 - houseEdge) the price has to return, leaving FREE_SPINS_BASELINE_EV /
@@ -247,31 +250,32 @@ export function edgeScale(houseEdge: number): number {
 export const FREE_SPINS_FAIR_MULTIPLIER = FREE_SPINS_BASELINE_EV / BASELINE_RTP;
 
 /**
- * What a batch is actually charged at: the fair multiple, rounded to a whole
- * number.
+ * What a batch is charged at: a flat 100x the per-spin stake.
  *
- * The rounding is the point. A price of 58.261x turns every stake on the
- * ladder into a fractional bill — 1 chip buys at 58.261, 5 at 291.31, 20 at
- * 1165.23 — and a player adjusting the stake watches a number with three
- * decimals in it slide around. At a whole 58x every stop on Olympus's
- * 1 / 2 / 5 STAKE_LADDER prices to a whole, round figure: 58, 116, 290, 580,
- * 1,160, 2,900.
- *
- * What it costs is 0.45% of the price, and the direction matters: rounding
- * DOWN off the fair figure means a bought batch returns marginally more than
- * (1 - houseEdge) of what was paid for it, never less. A tidier number is
- * worth that much in the player's favour; it would not be worth it in the
- * house's, which is what the engine test pins.
- *
- * Sub-chip stakes bill whole only where the price shares the fraction's
- * factors, and rounding the price itself at that scale would distort it far
- * past a rounding error. 58 is even, so the 0.5 stop still buys at a whole 29;
- * 70 was also a multiple of ten, so before the bank was gated the 0.1 and 0.2
- * stops were whole too and now bill at 5.8 and 11.6. Buying that back with a
- * tidier 60x would put the price 3% ABOVE fair — the one direction the
- * rounding is not allowed to go.
+ * A round 100x makes the price read at a glance at every stake — 1 chip buys
+ * at 100, 2.5 at 250, 20 at 2,000 — and every stop on the stake ladder, sub-chip
+ * ones included, bills to a whole or tidy figure. The odd fair figure above
+ * (58.261x) is no longer the price; instead the batch is made WORTH 100x by
+ * FREE_SPINS_PAY_SCALE below.
  */
-export const FREE_SPINS_MULTIPLIER = Math.round(FREE_SPINS_FAIR_MULTIPLIER);
+export const FREE_SPINS_MULTIPLIER = 100;
+
+/**
+ * Every win during free spins pays this many times what the same win would pay
+ * in the base game: 100 / 58.261 = 1.7164 at the calibrated figures.
+ *
+ * It is what lifts a batch from its raw worth (FREE_SPINS_FAIR_MULTIPLIER x
+ * the stake, before edge) to exactly FREE_SPINS_MULTIPLIER x the stake, so a
+ * batch bought at 100x returns (1 - houseEdge) of its price — the same share a
+ * base spin returns of its bet, at every edge setting. It scales the pay
+ * table only, like edgeScale: boards, hit rate and orbs are untouched, and the
+ * orbs' own multipliers are still never scaled.
+ *
+ * Raising FREE_SPINS_ORB_WEIGHT instead was measured and rejected: orbs take
+ * board cells away from paying symbols, so the batch's worth flattens out
+ * around 93x the stake no matter how many orbs fall, and never reaches 100x.
+ */
+export const FREE_SPINS_PAY_SCALE = FREE_SPINS_MULTIPLIER / FREE_SPINS_FAIR_MULTIPLIER;
 
 /** What one batch of free spins costs, as a multiple of the per-spin stake. */
 export function freeSpinsCostMultiplier(): number {
@@ -363,8 +367,12 @@ export function drawCell(rng: Rng, dist: CellDistribution): OlyCell {
 
 // ------------------------------------------------------------ board pieces
 
-export function findWins(board: OlyBoard, houseEdge?: number): OlyWin[] {
-  const scale = houseEdge === undefined ? 1 : edgeScale(houseEdge);
+/**
+ * `payScale` multiplies every pay on top of the edge — 1 in the base game,
+ * FREE_SPINS_PAY_SCALE during free spins.
+ */
+export function findWins(board: OlyBoard, houseEdge?: number, payScale: number = 1): OlyWin[] {
+  const scale = (houseEdge === undefined ? 1 : edgeScale(houseEdge)) * payScale;
   const found = new Map<OlySymbolId, Pos[]>();
   for (let col = 0; col < COLS; col++) {
     for (let row = 0; row < ROWS; row++) {
@@ -439,20 +447,21 @@ export function freshBoard(rng: Rng, dist: CellDistribution): OlyBoard {
 // -------------------------------------------------------------------- spin
 
 /**
- * Plays one round to the end. `orbWeight` is the base game's by default and
- * the free-spins rate when playFreeSpins calls it.
+ * Plays one round to the end. `orbWeight` and `payScale` are the base game's
+ * by default, and the free-spins values when playFreeSpins calls it.
  */
 export function playRound(
   rng: Rng,
   houseEdge?: number,
-  orbWeight: number = ORB_WEIGHT
+  orbWeight: number = ORB_WEIGHT,
+  payScale: number = 1
 ): OlympusRound {
   const dist = cellDistribution(orbWeight);
   const steps: OlyStep[] = [];
   let board = freshBoard(rng, dist);
 
   for (let i = 0; i < MAX_STEPS; i++) {
-    const wins = findWins(board, houseEdge);
+    const wins = findWins(board, houseEdge, payScale);
     const orbs = orbsOn(board);
     const stepWin = wins.reduce((sum, w) => sum + w.pay, 0);
     steps.push({ board, wins, orbs, stepWin });
@@ -550,18 +559,23 @@ export interface OlyFreeSpinsBatch {
  * that case, so this falls out rather than being special-cased. The same 0 is
  * what closes the gate above, so a spin that pays nothing also unlocks
  * nothing.
+ *
+ * Every spin's pays are lifted by `payScale` (FREE_SPINS_PAY_SCALE) so the
+ * batch is worth what it is sold for. The calibration script passes 1 to
+ * measure the raw batch that FREE_SPINS_BASELINE_EV describes.
  */
 export function playFreeSpins(
   rng: Rng,
   houseEdge?: number,
-  count: number = FREE_SPINS_COUNT
+  count: number = FREE_SPINS_COUNT,
+  payScale: number = FREE_SPINS_PAY_SCALE
 ): OlyFreeSpinsBatch {
   const spins: OlyFreeSpin[] = [];
   let running = 0;
   let totalWin = 0;
 
   for (let i = 0; i < count; i++) {
-    const round = playRound(rng, houseEdge, FREE_SPINS_ORB_WEIGHT);
+    const round = playRound(rng, houseEdge, FREE_SPINS_ORB_WEIGHT, payScale);
     const multiplierBefore = running;
     running += round.multiplier;
     // The gate: this spin's own orbs are the key to the bank. Without one the
@@ -589,7 +603,7 @@ export function playFreeSpins(
  * Missing/off-menu settings fall back to DEFAULT_HOUSE_EDGE — which is what
  * every freshly enabled casino_games row (settings = '{}') gets, so a casino
  * that never opens the settings modal runs the 3% the game is designed
- * around. This is also the authoritative gate on the 1-5% menu: even if the
+ * around. This is also the authoritative gate on the 1/3/5% menu: even if the
  * admin UI's dropdown were bypassed, an out-of-range edge is coerced rather
  * than trusted. Float tolerant because `raw` round-trips through JSON.
  */
