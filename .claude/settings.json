@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__claude_ai_Claude_Docs__guide",
+      "Bash(npx tsc --noEmit)",
+      "Bash(npx tsc --noEmit *)",
+      "mcp__plugin_playwright_playwright__browser_take_screenshot",
+      "Bash(npx vitest run)",
+      "Bash(npx vitest run *)",
+      "mcp__claude_ai_Supabase__list_migrations"
+    ]
+  }
+}

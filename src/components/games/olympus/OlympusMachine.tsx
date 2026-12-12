@@ -768,7 +768,7 @@ function MachineStyles() {
         box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), inset 0 -6px 14px rgba(0,0,0,0.35);
         display: flex; align-items: center; justify-content: center;
         transition: box-shadow 160ms ease, background 160ms ease; }
-      .oly-sym { width: 90%; height: 90%; display: block; object-fit: contain; -webkit-user-drag: none; user-select: none;
+      .oly-sym { width: 80%; height: 80%; display: block; object-fit: contain; -webkit-user-drag: none; user-select: none;
         filter: drop-shadow(0 3px 6px rgba(0,0,0,0.55)); }
       /* The winged badge is about 3:2, so held inside a square cell its orb
          would shrink to a fraction of the symbols beside it. It is sized past
