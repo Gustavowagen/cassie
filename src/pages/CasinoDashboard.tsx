@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Copy, Check, Users, BarChart2, X, ChevronLeft, ChevronRight, Gamepad2, Settings, Palette, Trash2, ArrowLeftRight, ArrowLeft, Star, Sparkles, SlidersHorizontal } from "lucide-react";
+import { Copy, Check, Users, BarChart2, X, ChevronLeft, ChevronRight, Gamepad2, Settings, Palette, Trash2, ArrowLeftRight, ArrowLeft, Star, Sparkles, SlidersHorizontal, Trophy, Crown } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
@@ -26,6 +26,9 @@ import { GAME_ART } from "../lib/gameArt";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
 import { RecentWinsPanel } from "../components/settings/RecentWinsPanel";
 import { LeaderboardPanel } from "../components/settings/LeaderboardPanel";
+import { resolveDailySpin } from "../lib/dailySpin";
+import { resolveRecentWins } from "../lib/recentWins";
+import { resolveLeaderboard } from "../lib/leaderboard";
 import { JoinGate } from "../components/JoinGate";
 import { GeneralPanel } from "../components/settings/GeneralPanel";
 import { JoinRequestsPanel } from "../components/members/JoinRequestsPanel";
@@ -616,6 +619,62 @@ function TabIcon({ icon: Icon, active, dot, dotLabel }: { icon: React.ElementTyp
   );
 }
 
+// One row of a settings menu: an icon, a title and a line of detail, leading
+// to its own page.
+function SettingsLink({
+  icon: Icon,
+  title,
+  description,
+  status,
+  onClick,
+}: {
+  icon: React.ElementType;
+  title: string;
+  description: string;
+  /** On/off pill for a feature that can be switched off. */
+  status?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/30"
+    >
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          {title}
+          {status !== undefined && (
+            <span
+              className={cn(
+                "rounded-full px-1.5 py-0.5 text-[10px] font-semibold",
+                status ? "bg-emerald-500/15 text-emerald-400" : "bg-muted text-muted-foreground"
+              )}
+            >
+              {status ? "On" : "Off"}
+            </span>
+          )}
+        </p>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </div>
+      <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}
+
+type SettingsView =
+  | "menu"
+  | "general"
+  | "games"
+  | "appearance"
+  | "special"
+  | "special:dailySpin"
+  | "special:recentWins"
+  | "special:leaderboard";
+
 type GameModalState =
   | { mode: "create"; gameType: GameType }
   | { mode: "edit"; game: CasinoGame }
@@ -654,7 +713,7 @@ function SettingsTab({
   onToggleFeatured: (id: string, featured: boolean) => Promise<void>;
   onDetailsSaved: (description: string, theme: CasinoTheme, rules: string | null) => void;
 }) {
-  const [view, setView] = useState<"menu" | "general" | "games" | "appearance" | "special">("menu");
+  const [view, setView] = useState<SettingsView>("menu");
   const { setCasino } = useCasinoStore();
   const [gameModal, setGameModal] = useState<GameModalState>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -712,82 +771,47 @@ function SettingsTab({
   if (view === "menu") {
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <button
-          type="button"
+        <SettingsLink
+          icon={SlidersHorizontal}
+          title="General"
+          description="Private or open club."
           onClick={() => setView("general")}
-          className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/30"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <SlidersHorizontal className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-sm">General</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Private or open club.</p>
-          </div>
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 mt-1" />
-        </button>
-
-        <button
-          type="button"
+        />
+        <SettingsLink
+          icon={Gamepad2}
+          title="Games"
+          description="Add, edit, and configure game instances."
           onClick={() => setView("games")}
-          className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/30"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Gamepad2 className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-sm">Games</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Add, edit, and configure game instances.</p>
-          </div>
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 mt-1" />
-        </button>
-
-        <button
-          type="button"
+        />
+        <SettingsLink
+          icon={Palette}
+          title="Club Appearance"
+          description="Description, cover image, colors, and house rules."
           onClick={() => setView("appearance")}
-          className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/30"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Palette className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-sm">Club Appearance</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Description, cover image, colors, and house rules.
-            </p>
-          </div>
-          <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0 mt-1" />
-        </button>
-
-        <button
-          type="button"
+        />
+        <SettingsLink
+          icon={Sparkles}
+          title="Special Features"
+          description="Daily spin, recent wins and leaderboard."
           onClick={() => setView("special")}
-          className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-foreground/30"
-        >
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Sparkles className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">Special Features</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Daily spin, recent wins and leaderboard.
-            </p>
-          </div>
-          <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
-        </button>
+        />
       </div>
     );
   }
+
+  // Sub-pages of Special Features go back to that menu, not the top one.
+  const inSpecial = view.startsWith("special:");
+  const saveSettings = (settings: Casino["settings"]) => setCasino({ ...casino, settings });
 
   return (
     <div className="space-y-4">
       <button
         type="button"
-        onClick={() => setView("menu")}
+        onClick={() => setView(inSpecial ? "special" : "menu")}
         className="flex items-center gap-1 font-semibold text-sm text-muted-foreground hover:text-foreground transition-colors"
       >
         <ChevronLeft className="h-4 w-4" />
-        Back to settings
+        {inSpecial ? "Back to Special Features" : "Back to settings"}
       </button>
 
       {view === "general" && (
@@ -900,23 +924,42 @@ function SettingsTab({
       )}
 
       {view === "special" && (
-        <div className="space-y-10">
-          <SpecialFeaturesPanel
-            casino={casino}
-            onSaved={(settings) => {
-              // Keep the in-memory casino in step with what was just written, so
-              // switching straight to the Games tab shows the new card state.
-              setCasino({ ...casino, settings });
-            }}
-          />
-          <div className="border-t border-border pt-8">
-            <RecentWinsPanel casino={casino} onSaved={(settings) => setCasino({ ...casino, settings })} />
+        <div className="space-y-3">
+          <div>
+            <h3 className="text-base font-semibold">Special Features</h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">Extras in your lobby, each with its own settings.</p>
           </div>
-          <div className="border-t border-border pt-8">
-            <LeaderboardPanel casino={casino} onSaved={(settings) => setCasino({ ...casino, settings })} />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <SettingsLink
+              icon={Sparkles}
+              title="Daily Spin"
+              description="Free prize wheel: prizes, odds and cooldown."
+              status={resolveDailySpin(casino.settings?.specialFeatures?.dailySpin).enabled}
+              onClick={() => setView("special:dailySpin")}
+            />
+            <SettingsLink
+              icon={Trophy}
+              title="Recent Wins"
+              description="Biggest wins strip: minimum win and dates."
+              status={resolveRecentWins(casino.settings?.specialFeatures?.recentWins).enabled}
+              onClick={() => setView("special:recentWins")}
+            />
+            <SettingsLink
+              icon={Crown}
+              title="Leaderboard"
+              description="Player ranking: metric, period and who is listed."
+              status={resolveLeaderboard(casino.settings?.specialFeatures?.leaderboard).enabled}
+              onClick={() => setView("special:leaderboard")}
+            />
           </div>
         </div>
       )}
+
+      {/* Each save keeps the in-memory casino in step with what was written, so
+          the lobby and the On/Off pills above reflect it straight away. */}
+      {view === "special:dailySpin" && <SpecialFeaturesPanel casino={casino} onSaved={saveSettings} />}
+      {view === "special:recentWins" && <RecentWinsPanel casino={casino} onSaved={saveSettings} />}
+      {view === "special:leaderboard" && <LeaderboardPanel casino={casino} onSaved={saveSettings} />}
 
       {gameModal && (
         <Modal onClose={() => setGameModal(null)} size="md">
