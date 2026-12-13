@@ -57,7 +57,7 @@ export function RecentWinsPanel({
       <div>
         <h3 className="text-base font-semibold">Recent Wins</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">
-          A live strip in the lobby showing the latest real wins by members of this club.
+          A strip in the lobby showing the biggest wins of the last 30 days, biggest first. Each player appears once, with their best win.
         </p>
       </div>
 

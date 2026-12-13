@@ -40,7 +40,8 @@ function formatWinAmount(amount: number): string {
   return amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
-// Real wins across the casino, from get_recent_wins. The owner turns the strip
+// The biggest wins of the last month, one per player, largest first (from
+// get_recent_wins, migration 065). The owner turns the strip
 // on/off, sets a minimum win and chooses whether to show dates under
 // Settings → Special Features; the minimum is enforced by the RPC.
 export function RecentWins({ casino }: { casino: Casino }) {
@@ -65,7 +66,8 @@ export function RecentWins({ casino }: { casino: Casino }) {
         <span className="flex h-6 w-6 items-center justify-center rounded-[7px] bg-rose-500/[0.18] text-rose-400">
           <Trophy className="h-3.5 w-3.5" />
         </span>
-        <h2 className="text-[15px] font-bold">Recent wins</h2>
+        <h2 className="text-[15px] font-bold">Biggest wins</h2>
+        <span className="text-[11px] text-slate-500">Last 30 days</span>
         <span className="flex items-center gap-1.5 rounded-full bg-emerald-400/[0.12] px-2 py-0.5 text-[10px] font-extrabold tracking-[0.08em] text-emerald-300">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           LIVE
@@ -94,7 +96,7 @@ export function RecentWins({ casino }: { casino: Casino }) {
 
       {wins.length === 0 ? (
         <div className={cn(GLASS, "rounded-2xl px-4 py-5 text-center text-[13px] text-muted-foreground")}>
-          {loading ? "Loading wins…" : "No wins yet. Be the first!"}
+          {loading ? "Loading wins…" : "No wins in the last 30 days. Be the first!"}
         </div>
       ) : (
         <div ref={rowRef} className={cn(SWIPE_ROW, "gap-2 md:mx-0 md:px-0 xl:gap-2.5")}>
