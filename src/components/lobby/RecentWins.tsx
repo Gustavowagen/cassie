@@ -23,7 +23,7 @@ const WIN_TINT: Record<string, string> = {
 
 // Same rendering as the top bar's profile button: a preset's emoji on its
 // gradient, else initials on a name-derived gradient.
-function WinAvatar({ username, avatarUrl }: { username: string; avatarUrl: string | null }) {
+export function WinAvatar({ username, avatarUrl }: { username: string; avatarUrl: string | null }) {
   const presetKey = avatarPresetKeyFromUrl(avatarUrl);
   const preset = presetKey ? findAvatarPreset(presetKey) : undefined;
   return (

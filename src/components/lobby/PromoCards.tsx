@@ -9,13 +9,15 @@ import { useDailySpin } from "../../hooks/useDailySpin";
 import { DailySpinWheel } from "../DailySpinWheel";
 import { Modal } from "../ui/modal";
 import { useCasinoStore } from "../../stores/casinoStore";
+import { leaderboardSubtitle, resolveLeaderboard } from "../../lib/leaderboard";
+import { Leaderboard } from "./Leaderboard";
 import type { Casino, DailySpinResult } from "../../types";
 
 const BUTTON = "mt-auto flex h-[30px] items-center rounded-lg px-3.5 text-xs font-bold transition-opacity hover:opacity-90 disabled:opacity-50 xl:h-[34px] xl:rounded-[9px] xl:px-4 xl:text-[13px]";
 
 // Daily spin is live and owner-configured (Settings -> Special Features); it
-// hides itself entirely when the owner has it switched off. Leaderboard does
-// not exist yet, so its button is still inert.
+// hides itself entirely when the owner has it switched off. The Leaderboard
+// card works the same way (specialFeatures.leaderboard) and opens the ranking.
 export function PromoCards({
   casino,
   lastSpinAt,
@@ -25,6 +27,8 @@ export function PromoCards({
 }) {
   const { config, available, readyIn, spinning, spin } = useDailySpin(casino, lastSpinAt);
   const [open, setOpen] = useState(false);
+  const leaderboard = resolveLeaderboard(casino.settings?.specialFeatures?.leaderboard);
+  const [ranksOpen, setRanksOpen] = useState(false);
   // Tracks the wheel's own 4s animation (distinct from `spinning`, which is
   // just the in-flight network request) so the modal can refuse to be
   // dismissed while a result has already been credited server-side but not
@@ -43,6 +47,8 @@ export function PromoCards({
     if (!membership) return;
     setMembership({ ...membership, balance: result.balance });
   }
+
+  if (!config.enabled && !leaderboard.enabled) return null;
 
   return (
     <>
@@ -70,14 +76,24 @@ export function PromoCards({
             art={<WheelArt className="-bottom-6 -right-3 h-[112px] w-[112px] -rotate-[14deg] xl:-bottom-[30px] xl:-right-3.5 xl:h-[150px] xl:w-[150px]" />}
           />
         )}
-        <PromoCard
-          title="Leaderboard"
-          subtitle="See who’s on top this week"
-          icon={Crown}
-          glow="rgba(245,158,11,0.28)"
-          action={<button type="button" className={cn(GLASS, BUTTON, "text-slate-200 hover:bg-white/10")}>View ranks</button>}
-          art={<TrophyArt className="-bottom-2 right-0 h-[100px] w-[100px] xl:-bottom-2.5 xl:h-[136px] xl:w-[136px]" />}
-        />
+        {leaderboard.enabled && (
+          <PromoCard
+            title={leaderboard.title}
+            subtitle={leaderboardSubtitle(leaderboard)}
+            icon={Crown}
+            glow="rgba(245,158,11,0.28)"
+            action={
+              <button
+                type="button"
+                onClick={() => setRanksOpen(true)}
+                className={cn(GLASS, BUTTON, "text-slate-200 hover:bg-white/10")}
+              >
+                View ranks
+              </button>
+            }
+            art={<TrophyArt className="-bottom-2 right-0 h-[100px] w-[100px] xl:-bottom-2.5 xl:h-[136px] xl:w-[136px]" />}
+          />
+        )}
       </div>
 
       {open && (
@@ -91,6 +107,12 @@ export function PromoCards({
             onLanded={handleLanded}
             onAnimatingChange={setWheelAnimating}
           />
+        </Modal>
+      )}
+
+      {ranksOpen && (
+        <Modal onClose={() => setRanksOpen(false)} size="md">
+          <Leaderboard casinoId={casino.id} config={leaderboard} onClose={() => setRanksOpen(false)} />
         </Modal>
       )}
     </>

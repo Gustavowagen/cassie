@@ -90,6 +90,15 @@ Owner-configurable things that are not games live in `casinos.settings.specialFe
   on/off switch and minimum itself, so they hold server-side. A win is a
   positive game ledger row (`game_type_id` set, no `admin_id`): net for
   synchronous games, gross payout for multi-step ones (Blackjack, Mines).
+- **Leaderboard** — the lobby's Leaderboard promo card opens a ranking
+  (`src/components/lobby/Leaderboard.tsx`) from the `get_leaderboard` RPC
+  (migration 066). Settings live in `specialFeatures.leaderboard` (`enabled`,
+  `title`, `subtitle`, `metric`: net_profit / biggest_win / win_count / balance,
+  `period`: day / week / month / all as rolling windows, `size` 3-50,
+  `excludeStaff`, `showMyRank`; resolved by `src/lib/leaderboard.ts`, edited in
+  `LeaderboardPanel.tsx`). The RPC reads every setting except the card text
+  itself, so they hold server-side. Staff = the owner plus admin/agent members.
+  If both Daily spin and Leaderboard are off, the promo row is not rendered.
 
 ## Private Clubs
 

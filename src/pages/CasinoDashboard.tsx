@@ -25,6 +25,7 @@ import { ChipLedgerPanel } from "../components/ChipLedgerPanel";
 import { GAME_ART } from "../lib/gameArt";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
 import { RecentWinsPanel } from "../components/settings/RecentWinsPanel";
+import { LeaderboardPanel } from "../components/settings/LeaderboardPanel";
 import { JoinGate } from "../components/JoinGate";
 import { GeneralPanel } from "../components/settings/GeneralPanel";
 import { JoinRequestsPanel } from "../components/members/JoinRequestsPanel";
@@ -769,7 +770,7 @@ function SettingsTab({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">Special Features</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Daily spin wheel — prizes, odds and cooldown.
+              Daily spin, recent wins and leaderboard.
             </p>
           </div>
           <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -910,6 +911,9 @@ function SettingsTab({
           />
           <div className="border-t border-border pt-8">
             <RecentWinsPanel casino={casino} onSaved={(settings) => setCasino({ ...casino, settings })} />
+          </div>
+          <div className="border-t border-border pt-8">
+            <LeaderboardPanel casino={casino} onSaved={(settings) => setCasino({ ...casino, settings })} />
           </div>
         </div>
       )}

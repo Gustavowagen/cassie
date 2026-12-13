@@ -12,6 +12,40 @@ export interface CasinoTheme {
 export interface SpecialFeaturesSettings {
   dailySpin?: DailySpinSettings;
   recentWins?: RecentWinsSettings;
+  leaderboard?: LeaderboardSettings;
+}
+
+export type LeaderboardMetric = "net_profit" | "biggest_win" | "win_count" | "balance";
+export type LeaderboardPeriod = "day" | "week" | "month" | "all";
+
+/**
+ * Lobby Leaderboard card + ranking. Absent means the defaults (see
+ * resolveLeaderboard). get_leaderboard (migration 066) reads the same keys, so
+ * everything but the card text is enforced server-side.
+ */
+export interface LeaderboardSettings {
+  enabled: boolean;
+  title: string;
+  /** Empty means a subtitle derived from the period ("Top players this week"). */
+  subtitle: string;
+  metric: LeaderboardMetric;
+  /** Rolling window; ignored by the balance metric. */
+  period: LeaderboardPeriod;
+  /** How many players are listed (3-50). */
+  size: number;
+  /** Leave the owner, admins and agents out of the ranking. */
+  excludeStaff: boolean;
+  /** Show the viewer's own rank below the list when they are outside it. */
+  showMyRank: boolean;
+}
+
+/** One row of the get_leaderboard RPC. */
+export interface LeaderboardRow {
+  rank: number;
+  username: string;
+  avatar_url: string | null;
+  value: number;
+  is_me: boolean;
 }
 
 /** Lobby "Recent wins" strip. Absent means the defaults (see resolveRecentWins). */
