@@ -46,25 +46,6 @@ export function WheelArt({ className }: ArtProps) {
   );
 }
 
-export function GiftArt({ className }: ArtProps) {
-  return (
-    <svg viewBox="0 0 140 140" className={className} aria-hidden>
-      <ellipse cx="70" cy="128" rx="46" ry="6" fill="#000" opacity="0.3" />
-      <rect x="26" y="62" width="88" height="64" rx="8" fill="#10b981" />
-      <path d="M70 62 H106 a8 8 0 0 1 8 8 V118 a8 8 0 0 1 -8 8 H70 Z" fill="#059669" />
-      <rect x="20" y="46" width="100" height="22" rx="6" fill="#34d399" />
-      <path d="M70 46 H114 a6 6 0 0 1 6 6 V62 a6 6 0 0 1 -6 6 H70 Z" fill="#10b981" />
-      <rect x="62" y="46" width="16" height="22" fill="#f472b6" />
-      <rect x="62" y="68" width="16" height="58" fill="#ec4899" />
-      <path d="M70 46 C56 24 34 28 41 42 C45 50 60 49 70 46 Z" fill="#f472b6" />
-      <path d="M70 46 C84 24 106 28 99 42 C95 50 80 49 70 46 Z" fill="#ec4899" />
-      <circle cx="70" cy="46" r="7" fill="#db2777" />
-      <path d="M22 24 l2 6 6 2 -6 2 -2 6 -2 -6 -6 -2 6 -2 z" fill="#fde68a" />
-      <path d="M120 14 l1.5 4.5 4.5 1.5 -4.5 1.5 -1.5 4.5 -1.5 -4.5 -4.5 -1.5 4.5 -1.5 z" fill="#fde68a" />
-    </svg>
-  );
-}
-
 export function TrophyArt({ className }: ArtProps) {
   return (
     <svg viewBox="0 0 140 140" className={className} aria-hidden>

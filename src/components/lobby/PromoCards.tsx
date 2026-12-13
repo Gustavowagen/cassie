@@ -1,10 +1,10 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Clock, Crown, Sparkles } from "lucide-react";
+import { Crown, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "../../lib/utils";
-import { GiftArt, TrophyArt, WheelArt } from "./LobbyArt";
-import { ACCENT_CTA, EMERALD_CTA, GLASS, SWIPE_ROW } from "./styles";
+import { TrophyArt, WheelArt } from "./LobbyArt";
+import { ACCENT_CTA, GLASS, SWIPE_ROW } from "./styles";
 import { useDailySpin } from "../../hooks/useDailySpin";
 import { DailySpinWheel } from "../DailySpinWheel";
 import { Modal } from "../ui/modal";
@@ -14,8 +14,8 @@ import type { Casino, DailySpinResult } from "../../types";
 const BUTTON = "mt-auto flex h-[30px] items-center rounded-lg px-3.5 text-xs font-bold transition-opacity hover:opacity-90 disabled:opacity-50 xl:h-[34px] xl:rounded-[9px] xl:px-4 xl:text-[13px]";
 
 // Daily spin is live and owner-configured (Settings -> Special Features); it
-// hides itself entirely when the owner has it switched off. Daily bonus and
-// Leaderboard do not exist yet, so their buttons are still inert.
+// hides itself entirely when the owner has it switched off. Leaderboard does
+// not exist yet, so its button is still inert.
 export function PromoCards({
   casino,
   lastSpinAt,
@@ -46,7 +46,7 @@ export function PromoCards({
 
   return (
     <>
-      <div className={cn(SWIPE_ROW, "gap-2.5 md:mx-0 md:px-0 xl:grid xl:gap-4 xl:overflow-visible", config.enabled ? "xl:grid-cols-3" : "xl:grid-cols-2")}>
+      <div className={cn(SWIPE_ROW, "gap-2.5 md:mx-0 md:px-0 xl:grid xl:gap-4 xl:overflow-visible", "xl:grid-cols-2")}>
         {config.enabled && (
           <PromoCard
             title={config.title}
@@ -70,14 +70,6 @@ export function PromoCards({
             art={<WheelArt className="-bottom-6 -right-3 h-[112px] w-[112px] -rotate-[14deg] xl:-bottom-[30px] xl:-right-3.5 xl:h-[150px] xl:w-[150px]" />}
           />
         )}
-        <PromoCard
-          title="Daily bonus"
-          subtitle="Free chips every day"
-          icon={Clock}
-          glow="rgba(16,185,129,0.30)"
-          action={<button type="button" className={cn(EMERALD_CTA, BUTTON)}>Claim</button>}
-          art={<GiftArt className="-bottom-2.5 -right-0.5 h-[104px] w-[104px] xl:-bottom-3.5 xl:h-[140px] xl:w-[140px]" />}
-        />
         <PromoCard
           title="Leaderboard"
           subtitle="See who’s on top this week"
