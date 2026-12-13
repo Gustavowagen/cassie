@@ -80,6 +80,14 @@ Owner-configurable things that are not games live in `casinos.settings.specialFe
   the edge function's service key may call it. Ledger rows use
   `game_type_id: null` so a spin stays out of per-game stats.
 - Cooldown state is `casino_members.last_daily_spin_at`; there is no claims table.
+- **Recent wins** — the lobby strip (`src/components/lobby/RecentWins.tsx`) shows
+  real wins from the `get_recent_wins` RPC (migration 064), polled every 20s
+  since `transactions` RLS rules out realtime. Settings live in
+  `specialFeatures.recentWins` (`enabled`, `minAmount`, `showDate`; resolved by
+  `src/lib/recentWins.ts`, edited in `RecentWinsPanel.tsx`). The RPC reads the
+  on/off switch and minimum itself, so they hold server-side. A win is a
+  positive game ledger row (`game_type_id` set, no `admin_id`): net for
+  synchronous games, gross payout for multi-step ones (Blackjack, Mines).
 
 ## Private Clubs
 

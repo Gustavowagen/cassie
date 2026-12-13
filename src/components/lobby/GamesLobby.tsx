@@ -164,7 +164,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
                   <FeaturedBanner onPlay={() => onPlay(featuredGame)} />
                 )}
                 <PromoCards casino={casino} lastSpinAt={lastSpinAt} />
-                <RecentWins />
+                <RecentWins casino={casino} />
               </>
             )}
 

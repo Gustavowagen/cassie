@@ -11,6 +11,26 @@ export interface CasinoTheme {
  */
 export interface SpecialFeaturesSettings {
   dailySpin?: DailySpinSettings;
+  recentWins?: RecentWinsSettings;
+}
+
+/** Lobby "Recent wins" strip. Absent means the defaults (see resolveRecentWins). */
+export interface RecentWinsSettings {
+  enabled: boolean;
+  /** Smallest win (in chips) the strip lists. Enforced by get_recent_wins. */
+  minAmount: number;
+  showDate: boolean;
+}
+
+/** One row of the get_recent_wins RPC. */
+export interface RecentWin {
+  id: string;
+  username: string;
+  avatar_url: string | null;
+  amount: number;
+  game_type_id: string;
+  game_name: string;
+  created_at: string;
 }
 
 export interface CasinoSettings {

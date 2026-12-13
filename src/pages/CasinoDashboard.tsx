@@ -24,6 +24,7 @@ import { CoverPicker } from "../components/CoverPicker";
 import { ChipLedgerPanel } from "../components/ChipLedgerPanel";
 import { GAME_ART } from "../lib/gameArt";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
+import { RecentWinsPanel } from "../components/settings/RecentWinsPanel";
 import { JoinGate } from "../components/JoinGate";
 import { GeneralPanel } from "../components/settings/GeneralPanel";
 import { JoinRequestsPanel } from "../components/members/JoinRequestsPanel";
@@ -898,14 +899,19 @@ function SettingsTab({
       )}
 
       {view === "special" && (
-        <SpecialFeaturesPanel
-          casino={casino}
-          onSaved={(settings) => {
-            // Keep the in-memory casino in step with what was just written, so
-            // switching straight to the Games tab shows the new card state.
-            setCasino({ ...casino, settings });
-          }}
-        />
+        <div className="space-y-10">
+          <SpecialFeaturesPanel
+            casino={casino}
+            onSaved={(settings) => {
+              // Keep the in-memory casino in step with what was just written, so
+              // switching straight to the Games tab shows the new card state.
+              setCasino({ ...casino, settings });
+            }}
+          />
+          <div className="border-t border-border pt-8">
+            <RecentWinsPanel casino={casino} onSaved={(settings) => setCasino({ ...casino, settings })} />
+          </div>
+        </div>
       )}
 
       {gameModal && (

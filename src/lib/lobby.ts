@@ -120,26 +120,3 @@ function clampLightness([r, g, b]: RGB, min: number, max: number): RGB {
     h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
   return [Math.round((r1 + m) * 255), Math.round((g1 + m) * 255), Math.round((b1 + m) * 255)];
 }
-
-// ---- Sample content ------------------------------------------------------
-// The recent-wins feed and the online-now list have no backend yet: RLS only
-// lets a member read their own transactions and membership row, so showing
-// other players needs a new RPC. Until that exists the lobby renders this
-// fixed sample so the layout can be reviewed.
-
-export interface SampleWin {
-  user: string;
-  amount: number;
-  gameTypeId: string;
-  gameName: string;
-}
-
-export const SAMPLE_RECENT_WINS: SampleWin[] = [
-  { user: "maja", amount: 12450, gameTypeId: "dice", gameName: "Dice" },
-  { user: "jonas", amount: 8200, gameTypeId: "tumble", gameName: "Tumble" },
-  { user: "sofie", amount: 5000, gameTypeId: "blackjack", gameName: "Blackjack" },
-  { user: "emil", amount: 3750, gameTypeId: "slots", gameName: "Lucky Sevens" },
-  { user: "nora", amount: 2940, gameTypeId: "mines", gameName: "Mines" },
-  { user: "oskar", amount: 1800, gameTypeId: "roulette", gameName: "Roulette" },
-  { user: "liv", amount: 960, gameTypeId: "plinko", gameName: "Plinko" },
-];
