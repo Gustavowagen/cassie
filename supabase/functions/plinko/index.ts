@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
 import { dropPath, bucketFor, multiplierFor, isRisk, roundMoney, ROWS } from "./engine.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -37,6 +38,7 @@ Deno.serve(async (req) => {
     const { data: auth } = await userClient.auth.getUser();
     const user = auth.user;
     if (!user) return json({ error: "Not authenticated" }, 401);
+    if (!(await allowRequest(admin, user.id))) return json({ error: RATE_LIMIT_MESSAGE }, 429);
 
     const body = await req.json();
     const { casino_id, casino_game_id, bet, risk } = body as {
