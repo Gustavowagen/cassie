@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -6,7 +6,7 @@ import { Label } from "../components/ui/label";
 import { Card, CardContent } from "../components/ui/card";
 import { CoverPicker } from "../components/CoverPicker";
 import { COVER_PRESETS } from "../lib/casinoCovers";
-import { useCasino } from "../hooks/useCasino";
+import { MAX_OWNED_CLUBS, useCasino } from "../hooks/useCasino";
 
 export function CreateCasino() {
   const [name, setName] = useState("");
@@ -14,8 +14,23 @@ export function CreateCasino() {
   const [selectedCover, setSelectedCover] = useState<string>(COVER_PRESETS[0].url);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const { createCasino } = useCasino();
+  const [ownedCount, setOwnedCount] = useState<number | null>(null);
+  const { createCasino, countOwnedCasinos } = useCasino();
   const navigate = useNavigate();
+  const atLimit = ownedCount !== null && ownedCount >= MAX_OWNED_CLUBS;
+
+  useEffect(() => {
+    let cancelled = false;
+    countOwnedCasinos()
+      .then((n) => {
+        if (!cancelled) setOwnedCount(n);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -38,6 +53,11 @@ export function CreateCasino() {
   return (
     <div className="max-w-lg mx-auto">
       <h1 className="text-2xl font-bold mb-6">Create Your Casino</h1>
+      {atLimit && (
+        <p className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          You already own {MAX_OWNED_CLUBS} clubs, the maximum. Delete or transfer one before creating another.
+        </p>
+      )}
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -76,7 +96,7 @@ export function CreateCasino() {
 
             {error && <p className="text-sm text-destructive">{error}</p>}
 
-            <Button type="submit" className="w-full" disabled={loading}>
+            <Button type="submit" className="w-full" disabled={loading || atLimit}>
               {loading ? "Creating..." : "Create Casino"}
             </Button>
           </form>

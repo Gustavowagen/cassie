@@ -7,7 +7,24 @@ export interface PlatformStats {
   playerCount: number;
 }
 
+/** Mirrors the casinos_owner_limit trigger (migration 071), which is the real gate. */
+export const MAX_OWNED_CLUBS = 5;
+
 export function useCasino() {
+  async function countOwnedCasinos(): Promise<number> {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return 0;
+    const { count, error } = await supabase
+      .from("casinos")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", user.id);
+    if (error) throw error;
+    return count ?? 0;
+  }
+
+
   async function createCasino(data: {
     name: string;
     description: string;
@@ -38,7 +55,7 @@ export function useCasino() {
       })
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw new Error(error.message);
     return casino as Casino;
   }
 
@@ -294,6 +311,7 @@ export function useCasino() {
 
   return {
     createCasino,
+    countOwnedCasinos,
     joinCasino,
     listCasinos,
     listJoinableCasinos,
