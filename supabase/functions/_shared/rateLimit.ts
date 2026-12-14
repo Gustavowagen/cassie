@@ -1,6 +1,6 @@
 // Per-user rate limit shared by every game edge function.
 //
-// Backed by the hit_rate_limit RPC (migration 068), which only the service
+// Backed by the hit_rate_limit RPC (migration 069), which only the service
 // key may call. The limit is per user across all games: 10 calls a second
 // and 300 a minute — well above what a person clicking can reach, even
 // revealing Mines tiles quickly, but it stops a script from firing thousands
