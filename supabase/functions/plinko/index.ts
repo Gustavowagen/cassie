@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { settleGame } from "../_shared/settle.ts";
 import { dropPath, bucketFor, multiplierFor, isRisk, roundMoney, ROWS } from "./engine.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -70,27 +71,18 @@ Deno.serve(async (req) => {
     const bucket = bucketFor(path);
     const multiplier = multiplierFor(risk, bucket);
     const payout = roundMoney(validBet * multiplier);
-    const net = roundMoney(payout - validBet);
-
     // The client can drop several balls at once, which fires this function
-    // concurrently for the same player. settle_game_result applies `net` in a
-    // single conditional UPDATE that locks the member row, so Postgres queues
-    // concurrent calls and each one sees the previous drop's committed
-    // balance instead of racing on a stale read-then-write — no lost updates,
-    // no overdraft, regardless of how many balls land at the same instant.
-    // Service key only (migration 070): the outcome is decided above, never
-    // taken from the client.
-    const { data: balance, error: rpcError } = await admin.rpc("settle_game_result", {
-      p_casino_id: casino_id,
-      p_user_id: user.id,
-      p_game_type_id: "plinko",
-      p_net_amount: net,
-      p_description: `Plinko: ${risk} risk, ${ROWS} rows, landed ${multiplier}x`,
+    // concurrently for the same player. settle_game locks the member row, so
+    // each drop sees the previous one's committed balance — no lost updates,
+    // and the stake must be covered before any payout is added.
+    const settled = await settleGame(admin, casino_id, user.id, {
+      gameTypeId: "plinko",
+      stake: validBet,
+      payout,
+      description: `Plinko: ${risk} risk, ${ROWS} rows, landed ${multiplier}x`,
     });
-    if (rpcError) {
-      const status = /insufficient/i.test(rpcError.message) ? 400 : /member/i.test(rpcError.message) ? 403 : 500;
-      return json({ error: rpcError.message }, status);
-    }
+    if (!settled.ok) return json({ error: settled.error }, settled.status);
+    const balance = settled.value;
 
     // `path` drives the client's drop animation, so the ball is seen to land in
     // the bucket the server already picked.

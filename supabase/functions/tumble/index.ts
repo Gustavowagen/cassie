@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { settleGame } from "../_shared/settle.ts";
 import {
   playRound,
   payoutFor,
@@ -102,20 +103,14 @@ async function handleSpin(
   // update — the client only replays the returned steps.
   const round = playRound(rng, houseEdge);
   const payout = payoutFor(round, validBet);
-  const net = roundMoney(payout - validBet);
-  const balance = roundMoney(member.balance + net);
-
-  await Promise.all([
-    admin.from("casino_members").update({ balance }).eq("casino_id", casino_id).eq("user_id", userId),
-    admin.from("transactions").insert({
-      casino_id,
-      user_id: userId,
-      amount: net,
-      balance_after: balance,
-      game_type_id: "tumble",
-      description: describeRound(round),
-    }),
-  ]);
+  const settled = await settleGame(admin, casino_id, userId, {
+    gameTypeId: "tumble",
+    stake: validBet,
+    payout,
+    description: describeRound(round),
+  });
+  if (!settled.ok) return json({ error: settled.error }, settled.status);
+  const balance = settled.value;
 
   return json({ round, bet: validBet, payout, balance });
 }
@@ -182,20 +177,14 @@ async function handleBuyFreeSpins(
     rounds.push(playRound(rng, houseEdge));
   }
   const payout = roundMoney(rounds.reduce((sum, r) => sum + payoutFor(r, perSpin), 0));
-  const net = roundMoney(payout - validCost);
-  const balance = roundMoney(member.balance + net);
-
-  await Promise.all([
-    admin.from("casino_members").update({ balance }).eq("casino_id", casino_id).eq("user_id", userId),
-    admin.from("transactions").insert({
-      casino_id,
-      user_id: userId,
-      amount: net,
-      balance_after: balance,
-      game_type_id: "tumble",
-      description: describeFreeSpins(rounds.length, validCost, payout),
-    }),
-  ]);
+  const settled = await settleGame(admin, casino_id, userId, {
+    gameTypeId: "tumble",
+    stake: validCost,
+    payout,
+    description: describeFreeSpins(rounds.length, validCost, payout),
+  });
+  if (!settled.ok) return json({ error: settled.error }, settled.status);
+  const balance = settled.value;
 
   return json({ rounds, bet: perSpin, cost: validCost, payout, balance });
 }

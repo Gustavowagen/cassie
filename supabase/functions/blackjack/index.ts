@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { startGameRound, settleRoundStep } from "../_shared/settle.ts";
 import {
   startRound,
   applyMove,
@@ -91,53 +92,25 @@ Deno.serve(async (req) => {
       }
       if (validBet > member.balance) return json({ error: "Insufficient balance" }, 400);
 
-      // One active round at a time.
-      await admin
-        .from("blackjack_rounds")
-        .delete()
-        .eq("casino_id", casino_id)
-        .eq("user_id", user.id)
-        .neq("status", "complete");
-
       const state = startRound({ shoe: shuffle(buildShoe(), rng), bet: validBet });
 
       // Deduct the stake now; credit any immediate (blackjack/peek) payout.
-      let balance = roundMoney(member.balance - validBet);
-      if (state.status === "complete") {
-        const credited = state.hands.reduce((s, h) => s + (h.payout ?? 0), 0) + state.insurancePayout;
-        balance = roundMoney(balance + credited);
-      }
+      // start_game_round replaces any unfinished round, inserts this one and
+      // settles the money in one transaction.
+      const complete = state.status === "complete";
+      const credited = complete
+        ? roundMoney(state.hands.reduce((s, h) => s + (h.payout ?? 0), 0) + state.insurancePayout)
+        : 0;
+      const started = await startGameRound(admin, "blackjack_rounds", casino_id, user.id, state, state.status, {
+        gameTypeId: "blackjack",
+        stake: validBet,
+        payout: credited,
+        description: "Blackjack bet",
+        payoutDescription: complete ? "Blackjack payout" : null,
+      });
+      if (!started.ok) return json({ error: started.error }, started.status);
 
-      // Persisting the round and applying the balance/transaction side effects
-      // are independent writes — run them together instead of one-by-one.
-      const writes: Promise<unknown>[] = [
-        admin.from("casino_members").update({ balance })
-          .eq("casino_id", casino_id).eq("user_id", user.id),
-        admin.from("transactions").insert({
-          casino_id, user_id: user.id, amount: -validBet, balance_after: roundMoney(member.balance - validBet),
-          game_type_id: "blackjack", description: "Blackjack bet",
-        }),
-      ];
-      if (state.status === "complete") {
-        writes.push(
-          admin.from("transactions").insert({
-            casino_id, user_id: user.id,
-            amount: roundMoney(balance - (member.balance - validBet)), balance_after: balance,
-            game_type_id: "blackjack", description: "Blackjack payout",
-          })
-        );
-      }
-
-      const [{ data: round }] = await Promise.all([
-        admin
-          .from("blackjack_rounds")
-          .insert({ casino_id, user_id: user.id, state, status: state.status })
-          .select("id")
-          .single(),
-        ...writes,
-      ]);
-
-      return json(sanitize(state, round!.id, balance));
+      return json(sanitize(state, started.value.roundId, started.value.balance));
     }
 
     if (body.action === "action") {
@@ -163,58 +136,28 @@ Deno.serve(async (req) => {
       }
 
       // Additional stake required by double/split/insurance.
-      const extraStake = totalStaked(next) - stakedBefore;
+      const extraStake = roundMoney(totalStaked(next) - stakedBefore);
+      const complete = next.status === "complete";
+      const credited = complete
+        ? roundMoney(next.hands.reduce((s, h) => s + (h.payout ?? 0), 0) + next.insurancePayout)
+        : 0;
 
-      const { data: member } = await admin
-        .from("casino_members").select("balance")
-        .eq("casino_id", round.casino_id).eq("user_id", user.id).single();
-      if (extraStake > member!.balance) {
-        return json({ error: "Insufficient balance for that move" }, 400);
+      // Saves the move only if the round is still at the version read, takes
+      // any extra stake (refused if the balance can't cover it) and credits
+      // any payout — all in one transaction, so a doubled request pays once.
+      const settled = await settleRoundStep(admin, "blackjack_rounds", round_id, user.id, round.version, next, next.status, {
+        gameTypeId: "blackjack",
+        stake: extraStake,
+        payout: credited,
+        description: extraStake > 0 ? `Blackjack ${move}` : null,
+        payoutDescription: complete ? "Blackjack payout" : null,
+      });
+      if (!settled.ok) {
+        const error = settled.status === 400 ? "Insufficient balance for that move" : settled.error;
+        return json({ error }, settled.status);
       }
 
-      let balance = member!.balance - extraStake;
-      let credited = 0;
-      if (next.status === "complete") {
-        credited = next.hands.reduce((s, h) => s + (h.payout ?? 0), 0) + next.insurancePayout;
-        balance += credited;
-      }
-
-      // The round state always needs persisting. A plain hit/stand never
-      // touches the balance, so only queue the money writes when something
-      // actually changed, and fire everything in parallel.
-      const writes: Promise<unknown>[] = [
-        admin.from("blackjack_rounds")
-          .update({ state: next, status: next.status, updated_at: new Date().toISOString() })
-          .eq("id", round_id),
-      ];
-      if (balance !== member!.balance) {
-        writes.push(
-          admin.from("casino_members").update({ balance })
-            .eq("casino_id", round.casino_id).eq("user_id", user.id)
-        );
-      }
-      if (extraStake > 0) {
-        writes.push(
-          admin.from("transactions").insert({
-            casino_id: round.casino_id, user_id: user.id,
-            amount: -extraStake, balance_after: balance,
-            game_type_id: "blackjack", description: `Blackjack ${move}`,
-          })
-        );
-      }
-      if (next.status === "complete") {
-        writes.push(
-          admin.from("transactions").insert({
-            casino_id: round.casino_id, user_id: user.id,
-            amount: credited, balance_after: balance,
-            game_type_id: "blackjack", description: "Blackjack payout",
-          })
-        );
-      }
-
-      await Promise.all(writes);
-
-      return json(sanitize(next, round_id, balance));
+      return json(sanitize(next, round_id, settled.value));
     }
 
     return json({ error: "Unknown action" }, 400);
