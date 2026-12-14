@@ -173,7 +173,7 @@ Use this account when you need to sign in via Playwright to verify UI changes. I
 ## Error Handling & Monitoring
 
 - `ErrorBoundary` (`src/components/ErrorBoundary.tsx`) is layered three deep: `root` (main.tsx, last resort), `route` (App.tsx, resets on pathname change) and `game:<type>` (CasinoGame.tsx, fallback offers "Back to lobby"). A crash in one game no longer blanks the app.
-- Render crashes and uncaught window errors / unhandled rejections (`installGlobalErrorHandlers`) go to `reportError()` in `src/lib/errorReporting.ts`, which calls the `log_client_error` RPC (migration 067). It dedupes per session and the RPC truncates fields and rate-limits.
+- Render crashes and uncaught window errors / unhandled rejections (`installGlobalErrorHandlers`) go to `reportError()` in `src/lib/errorReporting.ts`, which calls the `log_client_error` RPC (migration 068). It dedupes per session and the RPC truncates fields and rate-limits.
 - `client_errors` has RLS on and no policies — clients can't read or write it directly. Check it from the SQL editor: `select created_at, source, message, url from client_errors order by created_at desc limit 50;`
 - Errors you catch and handle yourself can still be reported with `reportError(err, "some:source")`.
 

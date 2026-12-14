@@ -1,6 +1,6 @@
 import { supabase } from "./supabase";
 
-// Sends client crashes to the `log_client_error` RPC (migration 067). Reporting
+// Sends client crashes to the `log_client_error` RPC (migration 068). Reporting
 // is fire-and-forget and must never throw: a failure here is swallowed so it
 // can't turn one error into two.
 
