@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, Check, Cherry, Copy, House, UserPlus, Users, X, Zap } from "lucide-react";
+import { BookOpen, Check, Cherry, Copy, House, Info, UserPlus, Users, X, Zap } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCasino } from "../../hooks/useCasino";
 import type { LobbyFilter } from "../../lib/lobby";
@@ -16,6 +16,7 @@ interface Props {
   codeCopied: boolean;
   onCopyCode: () => void;
   rules: string | null;
+  onOpenClubInfo: () => void;
   className?: string;
 }
 
@@ -31,7 +32,7 @@ const FOOT_ROW = "flex h-9 items-center gap-3 rounded-xl px-2.5 text-[13px] font
 
 // Desktop-only category rail. Sticky, and sized to its own content so the
 // whole sidebar is always visible without an internal scrollbar.
-export function LobbySidebar({ casinoId, filter, onFilter, counts, joinCode, codeCopied, onCopyCode, rules, className }: Props) {
+export function LobbySidebar({ casinoId, filter, onFilter, counts, joinCode, codeCopied, onCopyCode, rules, onOpenClubInfo, className }: Props) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [weeklyPlayers, setWeeklyPlayers] = useState<number | null>(null);
   const { getWeeklyPlayerCount } = useCasino();
@@ -117,6 +118,10 @@ export function LobbySidebar({ casinoId, filter, onFilter, counts, joinCode, cod
         <button type="button" onClick={() => setRulesOpen(true)} className={FOOT_ROW}>
           <BookOpen className="h-4 w-4" />
           House rules
+        </button>
+        <button type="button" onClick={onOpenClubInfo} className={FOOT_ROW}>
+          <Info className="h-4 w-4" />
+          Club info
         </button>
       </div>
 

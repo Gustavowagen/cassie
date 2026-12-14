@@ -214,6 +214,29 @@ export function useCasino() {
     if (error) throw error;
   }
 
+  // Migration 067. Removal is not a ban — the user can rejoin or re-request,
+  // and gets back the balance they had when they left.
+  async function leaveCasino(casinoId: string) {
+    const { error } = await supabase.rpc("leave_casino", { p_casino_id: casinoId });
+    if (error) throw error;
+  }
+
+  async function removeMember(casinoId: string, userId: string) {
+    const { error } = await supabase.rpc("remove_member", {
+      p_casino_id: casinoId,
+      p_target_user_id: userId,
+    });
+    if (error) throw error;
+  }
+
+  async function deleteCasino(casinoId: string, confirmName: string) {
+    const { error } = await supabase.rpc("delete_casino", {
+      p_casino_id: casinoId,
+      p_confirm_name: confirmName,
+    });
+    if (error) throw error;
+  }
+
   async function getMemberProfitLoss(
     casinoId: string,
     userId: string,
@@ -284,6 +307,9 @@ export function useCasino() {
     setMemberRole,
     assignMemberAgent,
     transferOwnership,
+    leaveCasino,
+    removeMember,
+    deleteCasino,
     getMemberProfitLoss,
     listChipTransactions,
     getPlatformStats,

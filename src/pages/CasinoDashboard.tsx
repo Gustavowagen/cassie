@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { Copy, Check, Users, BarChart2, X, ChevronLeft, ChevronRight, Gamepad2, Settings, Palette, Trash2, ArrowLeftRight, ArrowLeft, Star, Sparkles, SlidersHorizontal, Trophy, Crown } from "lucide-react";
+import { Copy, Check, Users, BarChart2, X, ChevronLeft, ChevronRight, Gamepad2, Settings, Palette, Trash2, ArrowLeftRight, ArrowLeft, Star, Sparkles, SlidersHorizontal, Trophy, Crown, UserMinus } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
@@ -31,6 +31,7 @@ import { resolveRecentWins } from "../lib/recentWins";
 import { resolveLeaderboard } from "../lib/leaderboard";
 import { JoinGate } from "../components/JoinGate";
 import { GeneralPanel } from "../components/settings/GeneralPanel";
+import { DeleteClubPanel } from "../components/settings/DeleteClubPanel";
 import { JoinRequestsPanel } from "../components/members/JoinRequestsPanel";
 
 // Frosted-glass surface + glow, matching the homepage's glassmorphic redesign.
@@ -110,7 +111,7 @@ function usePendingCount(
 export function CasinoDashboard() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { getCasinoBySlug, getCasinoMembers, getMemberNotes, setMemberNote, giveChips, removeChips, setMemberRole, assignMemberAgent, transferOwnership, getMemberProfitLoss } = useCasino();
+  const { getCasinoBySlug, getCasinoMembers, getMemberNotes, setMemberNote, giveChips, removeChips, setMemberRole, assignMemberAgent, transferOwnership, removeMember, leaveCasino, getMemberProfitLoss } = useCasino();
   const { currentCasino, membership, setCasino, setMembership } = useCasinoStore();
   const { user } = useAuthStore();
   useBalance(currentCasino?.id);
@@ -263,6 +264,28 @@ export function CasinoDashboard() {
     getCasinoMembers(currentCasino.id).then(setMembers);
   }
 
+  async function handleLeave() {
+    if (!currentCasino) return;
+    await leaveCasino(currentCasino.id);
+    setMembership(null);
+    navigate("/");
+  }
+
+  function handleClubDeleted() {
+    setMembership(null);
+    setCasino(null);
+    navigate("/");
+  }
+
+  async function handleRemoveMember(userId: string) {
+    if (!currentCasino) return;
+    await removeMember(currentCasino.id, userId);
+    setSelectedMember(null);
+    setMembers((prev) => prev.filter((m) => m.user_id !== userId));
+    setCasino({ ...currentCasino, member_count: Math.max(currentCasino.member_count - 1, 0) });
+    getCasinoMembers(currentCasino.id).then(setMembers);
+  }
+
   if (!currentCasino)
     return (
       <div className="text-center py-16 text-muted-foreground">
@@ -386,6 +409,8 @@ export function CasinoDashboard() {
               codeCopied={codeCopied}
               onCopyCode={copyJoinCode}
               lastSpinAt={membership?.last_daily_spin_at}
+              isOwner={isOwner}
+              onLeave={handleLeave}
             />
           )}
           {canViewMembers && activeTab === "members" && (
@@ -450,6 +475,8 @@ export function CasinoDashboard() {
           {canManageMembers && activeTab === "settings" && (
             <SettingsTab
               casinoId={currentCasino.id}
+              isOwner={isOwner}
+              onClubDeleted={handleClubDeleted}
               casino={currentCasino}
               casinoGames={casinoGames}
               managedGameTypes={gameTypes.filter((g) => MANAGED_GAME_IDS.includes(g.id))}
@@ -506,6 +533,8 @@ export function CasinoDashboard() {
             onRemoveChips={handleRemoveChips}
             onRoleChange={handleRoleChange}
             onTransferOwnership={handleTransferOwnership}
+            onRemoveMember={handleRemoveMember}
+            currentUserId={user?.id ?? null}
             onAssignAgent={handleAssignAgent}
             getMemberProfitLoss={getMemberProfitLoss}
             note={memberNotes[selectedMember.user_id] ?? ""}
@@ -682,6 +711,8 @@ type GameModalState =
 
 function SettingsTab({
   casinoId: _casinoId,
+  isOwner,
+  onClubDeleted,
   casino,
   casinoGames,
   managedGameTypes,
@@ -692,6 +723,8 @@ function SettingsTab({
   onDetailsSaved,
 }: {
   casinoId: string;
+  isOwner: boolean;
+  onClubDeleted: () => void;
   casino: Casino;
   casinoGames: CasinoGame[];
   managedGameTypes: GameType[];
@@ -774,7 +807,7 @@ function SettingsTab({
         <SettingsLink
           icon={SlidersHorizontal}
           title="General"
-          description="Private or open club."
+          description={isOwner ? "Private or open club, delete club." : "Private or open club."}
           onClick={() => setView("general")}
         />
         <SettingsLink
@@ -815,10 +848,13 @@ function SettingsTab({
       </button>
 
       {view === "general" && (
-        <GeneralPanel
-          casino={casino}
-          onSaved={(is_private) => setCasino({ ...casino, is_private })}
-        />
+        <div className="space-y-6">
+          <GeneralPanel
+            casino={casino}
+            onSaved={(is_private) => setCasino({ ...casino, is_private })}
+          />
+          {isOwner && <DeleteClubPanel casino={casino} onDeleted={onClubDeleted} />}
+        </div>
       )}
 
       {view === "games" && (
@@ -1214,32 +1250,23 @@ function StatsTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 border-b border-border overflow-x-auto overflow-y-hidden">
-        <button
-          type="button"
-          onClick={() => setSelectedGameTypeId(null)}
-          className={`px-3.5 py-2 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
-            selectedGameTypeId === null
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
+      <div className="space-y-1.5">
+        <label htmlFor="stats-game" className="text-xs text-muted-foreground uppercase tracking-wide">
+          Game
+        </label>
+        <select
+          id="stats-game"
+          value={selectedGameTypeId ?? ""}
+          onChange={(e) => setSelectedGameTypeId(e.target.value || null)}
+          className="flex h-10 w-full sm:w-64 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          All Games
-        </button>
-        {gameTabs.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSelectedGameTypeId(id)}
-            className={`px-3.5 py-2 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
-              selectedGameTypeId === id
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+          <option value="">All Games</option>
+          {gameTabs.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -1410,6 +1437,8 @@ function MemberPopup({
   onRemoveChips,
   onRoleChange,
   onTransferOwnership,
+  onRemoveMember,
+  currentUserId,
   onAssignAgent,
   getMemberProfitLoss,
   note,
@@ -1427,6 +1456,8 @@ function MemberPopup({
   onRemoveChips: (userId: string, amount: number) => Promise<void>;
   onRoleChange: (userId: string, newRole: "member" | "admin" | "agent") => Promise<void>;
   onTransferOwnership: (userId: string) => Promise<void>;
+  onRemoveMember: (userId: string) => Promise<void>;
+  currentUserId: string | null;
   onAssignAgent: (userId: string, agentUserId: string | null) => Promise<void>;
   getMemberProfitLoss: (casinoId: string, userId: string, from?: Date, to?: Date) => Promise<number>;
   note: string;
@@ -1448,6 +1479,9 @@ function MemberPopup({
   const [confirmingTransfer, setConfirmingTransfer] = useState(false);
   const [transferring, setTransferring] = useState(false);
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [removingMember, setRemovingMember] = useState(false);
+  const [removeMemberError, setRemoveMemberError] = useState<string | null>(null);
   const [assigningAgent, setAssigningAgent] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState<string | null>(null);
@@ -1473,6 +1507,13 @@ function MemberPopup({
 
   const role = displayRole(member, casinoOwnerId);
   const isCreatorMember = member.user_id === casinoOwnerId;
+  // Mirrors remove_member: never the owner or yourself, and only the owner
+  // can remove an admin.
+  const canRemoveMember =
+    canManage &&
+    !isCreatorMember &&
+    member.user_id !== currentUserId &&
+    (isCreator || member.role !== "admin");
   const currentAgent = agents.find((a) => a.user_id === member.agent_id);
   const downline = allMembers.filter((m) => m.agent_id === member.user_id);
 
@@ -1561,6 +1602,17 @@ function MemberPopup({
       setTransferError(err instanceof Error ? err.message : "Failed to transfer ownership");
     } finally {
       setTransferring(false);
+    }
+  }
+
+  async function handleConfirmRemoveMember() {
+    setRemovingMember(true);
+    setRemoveMemberError(null);
+    try {
+      await onRemoveMember(member.user_id);
+    } catch (err) {
+      setRemoveMemberError(err instanceof Error ? err.message : "Failed to remove member");
+      setRemovingMember(false);
     }
   }
 
@@ -1805,6 +1857,20 @@ function MemberPopup({
             {removeError && <p className="text-xs text-destructive mt-1">{removeError}</p>}
           </div>
         )}
+
+        {canRemoveMember && (
+          <div className="pt-3 border-t border-white/10">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmingRemove(true)}
+              className="w-full text-destructive border-destructive/40 hover:bg-destructive/10"
+            >
+              <UserMinus className="h-4 w-4 mr-1.5" />
+              Remove from club
+            </Button>
+          </div>
+        )}
       </div>
     </div>
 
@@ -1830,6 +1896,40 @@ function MemberPopup({
             </Button>
             <Button size="sm" onClick={handleConfirmTransfer} disabled={transferring}>
               {transferring ? "Transferring…" : "Yes, transfer ownership"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    )}
+
+    {confirmingRemove && (
+      <Modal onClose={() => (removingMember ? undefined : setConfirmingRemove(false))} size="md">
+        <div className={`rounded-2xl ${GLASS} ${CARD_GLOW} p-5 space-y-4`}>
+          <div>
+            <p className="font-semibold text-base">Remove {username}?</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {username} will lose access to this club right away. They can ask to
+              join again later, and their balance of {formatChips(member.balance)} chips
+              is kept if they come back.
+            </p>
+          </div>
+          {removeMemberError && <p className="text-xs text-destructive">{removeMemberError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmingRemove(false)}
+              disabled={removingMember}
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleConfirmRemoveMember}
+              disabled={removingMember}
+            >
+              {removingMember ? "Removing…" : "Yes, remove"}
             </Button>
           </div>
         </div>
