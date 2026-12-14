@@ -11,9 +11,11 @@ import {
   bannerPreset,
   lobbyBannerSlides,
   resolveLobbyBanners,
+  slideLink,
 } from "../../lib/lobbyBanners";
 import type { Casino, CasinoGame, CasinoSettings, LobbyBannerSlide, LobbyBannersSettings } from "../../types";
 import { cn } from "../../lib/utils";
+import { GAME_INFO } from "../../lib/gameInfo";
 import { FeaturedBanner } from "../lobby/FeaturedBanner";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -40,6 +42,16 @@ export function LobbyBannersPanel({
   const [message, setMessage] = useState<string | null>(null);
 
   const full = draft.slides.length >= MAX_BANNERS;
+  const playable = useMemo(() => games.filter(isPlayable), [games, isPlayable]);
+  // Every playable game in the club, grouped by game type for the picker.
+  const gameGroups = useMemo(() => {
+    const groups = new Map<string, CasinoGame[]>();
+    for (const g of playable) {
+      const type = gameTypeName(g.game_type_id);
+      groups.set(type, [...(groups.get(type) ?? []), g]);
+    }
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [playable]);
   const previewSlides = useMemo(
     () => lobbyBannerSlides({ ...draft, enabled: true }, games, isPlayable),
     [draft, games, isPlayable]
@@ -128,10 +140,11 @@ export function LobbyBannersPanel({
           {draft.slides.length === 0 && <p className="text-xs text-muted-foreground">None yet.</p>}
           {draft.slides.map((slide, i) => {
             const preset = bannerPreset(slide.presetId)!;
-            const instances = preset.gameTypeId
-              ? games.filter((g) => g.game_type_id === preset.gameTypeId && isPlayable(g))
-              : [];
-            const hidden = !!preset.gameTypeId && instances.length === 0;
+            const link = slideLink(slide, playable);
+            const hidden = link === "hidden";
+            // What the picker shows: the game the button actually opens now,
+            // or "none" for no button.
+            const linkValue = link && link !== "hidden" ? link.id : NO_LINK;
             return (
               <div key={i} className="flex gap-3 rounded-xl border border-border bg-card p-3">
                 <img src={preset.image} alt="" style={{ objectPosition: preset.focus.mobile }} className="h-16 w-28 shrink-0 rounded-lg object-cover" />
@@ -141,7 +154,7 @@ export function LobbyBannersPanel({
                       <p className="text-sm font-semibold">{preset.name}</p>
                       {hidden && (
                         <p className="text-xs text-amber-500">
-                          Hidden — this club has no {preset.name} table. Add one under Games.
+                          Hidden — this club has no {preset.name} table. Pick another game or “No link”.
                         </p>
                       )}
                     </div>
@@ -173,21 +186,31 @@ export function LobbyBannersPanel({
                       onChange={(e) => patchSlide(i, { title: e.target.value || undefined })}
                     />
                   </div>
-                  {instances.length > 1 && (
+                  <label className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                    <span className="shrink-0 text-xs font-medium text-muted-foreground">Play opens</span>
                     <select
-                      aria-label="Play button opens"
-                      value={instances.some((g) => g.id === slide.gameId) ? slide.gameId : ""}
-                      onChange={(e) => patchSlide(i, { gameId: e.target.value || undefined })}
-                      className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
+                      aria-label={`Play opens (${preset.name})`}
+                      value={hidden ? "" : linkValue}
+                      onChange={(e) => patchSlide(i, { gameId: e.target.value === NO_LINK ? null : e.target.value })}
+                      className="h-9 w-full min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
                     >
-                      <option value="">Play opens: {instances[0].custom_name}</option>
-                      {instances.map((g) => (
-                        <option key={g.id} value={g.id}>
-                          Play opens: {g.custom_name}
+                      {hidden && (
+                        <option value="" disabled>
+                          Pick a game…
                         </option>
+                      )}
+                      <option value={NO_LINK}>No link — just the image and text</option>
+                      {gameGroups.map(([type, list]) => (
+                        <optgroup key={type} label={type}>
+                          {list.map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.custom_name}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
-                  )}
+                  </label>
                 </div>
               </div>
             );
@@ -243,6 +266,12 @@ export function LobbyBannersPanel({
       </div>
     </div>
   );
+}
+
+const NO_LINK = "__none";
+
+function gameTypeName(id: string): string {
+  return (GAME_INFO as Record<string, { title: string } | undefined>)[id]?.title ?? id.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 }
 
 function IconButton({

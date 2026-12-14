@@ -154,7 +154,8 @@ export function resolveLobbyBanners(raw: unknown): LobbyBannersSettings {
       const tag = cleanText(o.tag, MAX_TAG_LENGTH);
       if (title) slide.title = title;
       if (tag) slide.tag = tag;
-      if (typeof o.gameId === "string" && o.gameId) slide.gameId = o.gameId;
+      if (o.gameId === null) slide.gameId = null;
+      else if (typeof o.gameId === "string" && o.gameId) slide.gameId = o.gameId.slice(0, 64);
       slides.push(slide);
     }
   }
@@ -176,11 +177,29 @@ export interface ResolvedBanner {
 }
 
 /**
- * Turns the config into the slides the lobby actually shows. A slide that
- * promotes a game is shown only if the club has a playable table of that
- * type: the chosen instance if it still exists and is playable, otherwise the
- * first playable one. No table, no slide — a dead Play button is worse than
- * no banner.
+ * The game one slide's Play button opens (see lobbyBannerSlides for the
+ * order of preference), null for no button, or "hidden" when the slide
+ * promotes a game type this club has no playable table of. `playable` must
+ * already be filtered to playable games.
+ */
+export function slideLink(slide: LobbyBannerSlide, playable: CasinoGame[]): CasinoGame | null | "hidden" {
+  if (slide.gameId === null) return null;
+  const preset = PRESETS_BY_ID.get(slide.presetId);
+  const typeId = preset?.gameTypeId ?? null;
+  const game =
+    playable.find((g) => g.id === slide.gameId) ?? (typeId ? playable.find((g) => g.game_type_id === typeId) : undefined);
+  if (game) return game;
+  return typeId ? "hidden" : null;
+}
+
+/**
+ * Turns the config into the slides the lobby actually shows. The Play button
+ * opens, in order of preference:
+ *  - nothing, if the admin chose "no link" (`gameId: null`);
+ *  - the chosen game, if it still exists here and is playable;
+ *  - otherwise the first playable table of the preset's own game type.
+ * A game slide that ends up with nothing to open is dropped rather than shown
+ * with a dead button; a preset with no game type just shows without one.
  */
 export function lobbyBannerSlides(
   config: LobbyBannersSettings,
@@ -188,16 +207,13 @@ export function lobbyBannerSlides(
   isPlayable: (g: CasinoGame) => boolean
 ): ResolvedBanner[] {
   if (!config.enabled) return [];
+  const playable = games.filter(isPlayable);
   const out: ResolvedBanner[] = [];
   config.slides.forEach((s, i) => {
     const preset = PRESETS_BY_ID.get(s.presetId);
     if (!preset) return;
-    let game: CasinoGame | null = null;
-    if (preset.gameTypeId) {
-      const candidates = games.filter((g) => g.game_type_id === preset.gameTypeId && isPlayable(g));
-      game = candidates.find((g) => g.id === s.gameId) ?? candidates[0] ?? null;
-      if (!game) return;
-    }
+    const game = slideLink(s, playable);
+    if (game === "hidden") return;
     out.push({ key: `${i}:${s.presetId}`, preset, tag: s.tag ?? preset.tag, title: s.title ?? preset.title, game });
   });
   return out;
