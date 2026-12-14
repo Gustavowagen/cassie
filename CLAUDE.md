@@ -109,7 +109,7 @@ send a request, which the owner or an admin accepts or denies. Migrations 060-06
   only through the `set_casino_privacy` RPC (owner/admin); a direct client write is
   refused by column privileges (see **Casino column lockdown** below). Edited under
   **Settings → General** (`src/components/settings/GeneralPanel.tsx`).
-- **Casino column lockdown** (migration 070): the casinos update policy lets the
+- **Casino column lockdown** (migration 071): the casinos update policy lets the
   owner and admins update the row, but column privileges limit what clients
   (`authenticated`) may write: `description`, `theme`, `settings`, `rules` on
   update, and `name`, `slug`, `description`, `owner_id`, `settings`, `theme`,
