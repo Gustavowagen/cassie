@@ -73,13 +73,16 @@ Deno.serve(async (req) => {
     const net = roundMoney(payout - validBet);
 
     // The client can drop several balls at once, which fires this function
-    // concurrently for the same player. record_game_result locks the member
-    // row (SELECT ... FOR UPDATE) before applying `net`, so Postgres queues
+    // concurrently for the same player. settle_game_result applies `net` in a
+    // single conditional UPDATE that locks the member row, so Postgres queues
     // concurrent calls and each one sees the previous drop's committed
     // balance instead of racing on a stale read-then-write — no lost updates,
     // no overdraft, regardless of how many balls land at the same instant.
-    const { data: balance, error: rpcError } = await userClient.rpc("record_game_result", {
+    // Service key only (migration 070): the outcome is decided above, never
+    // taken from the client.
+    const { data: balance, error: rpcError } = await admin.rpc("settle_game_result", {
       p_casino_id: casino_id,
+      p_user_id: user.id,
       p_game_type_id: "plinko",
       p_net_amount: net,
       p_description: `Plinko: ${risk} risk, ${ROWS} rows, landed ${multiplier}x`,

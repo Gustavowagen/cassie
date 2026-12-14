@@ -39,16 +39,19 @@ interface RoundRow {
   version: number;
 }
 
-// Every balance change goes through record_game_result, which locks the
-// member row, so concurrent stakes can't race a stale read-then-write.
+// Every balance change goes through settle_game_result (service key only,
+// migration 070), which locks the member row, so concurrent stakes can't race
+// a stale read-then-write.
 async function applyNet(
-  userClient: SupabaseClient,
+  admin: SupabaseClient,
+  userId: string,
   casinoId: string,
   net: number,
   description: string,
 ): Promise<{ balance?: number; error?: Response }> {
-  const { data, error } = await userClient.rpc("record_game_result", {
+  const { data, error } = await admin.rpc("settle_game_result", {
     p_casino_id: casinoId,
+    p_user_id: userId,
     p_game_type_id: GAME,
     p_net_amount: net,
     p_description: description,
@@ -173,7 +176,8 @@ Deno.serve(async (req) => {
 
       const stake = state.stakes[0];
       const res = await applyNet(
-        userClient,
+        admin,
+        user.id,
         casino_id,
         -amount,
         `Tug of War: ${amount} on ${sideName(side)} at ${stake.multiplier}x`,
@@ -204,7 +208,8 @@ Deno.serve(async (req) => {
       const stake = next.stakes[next.stakes.length - 1];
 
       const res = await applyNet(
-        userClient,
+        admin,
+        user.id,
         row.casino_id,
         -amount,
         `Tug of War: ${amount} on ${sideName(side)} at ${stake.multiplier}x`,
@@ -213,7 +218,7 @@ Deno.serve(async (req) => {
 
       if (!(await saveRound(row, next))) {
         // The round moved on under us — hand the chips straight back.
-        const refund = await applyNet(userClient, row.casino_id, amount, "Tug of War: stake refunded");
+        const refund = await applyNet(admin, user.id, row.casino_id, amount, "Tug of War: stake refunded");
         return json({ error: "The rope moved before your stake landed — try again", balance: refund.balance }, 409);
       }
       return json(sanitize(next, row.id, res.balance!));
@@ -236,7 +241,8 @@ Deno.serve(async (req) => {
       let balance: number;
       if (next.status === "complete" && (next.payout ?? 0) > 0) {
         const res = await applyNet(
-          userClient,
+          admin,
+          user.id,
           row.casino_id,
           next.payout!,
           `Tug of War: ${sideName(next.winner!)} won${next.knockout ? " by knockout" : next.clinched ? ` (clinched after pull ${next.done})` : ""}`,
