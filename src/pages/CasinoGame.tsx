@@ -16,6 +16,7 @@ import { Dice } from "../components/games/Dice";
 import { Slots } from "../components/games/Slots";
 import { Tumble } from "../components/games/Tumble";
 import { TugOfWar } from "../components/games/TugOfWar";
+import { CrashScreen, ErrorBoundary } from "../components/ErrorBoundary";
 import { DEFAULT_SLOTS_DESIGN_ID } from "../lib/slotsDesigns";
 
 // The fullscreen route a big game opens on: /casino/:slug/play/:gameId.
@@ -136,7 +137,24 @@ export function CasinoGame() {
   const tumbleSettings = game.settings as TumbleInstanceSettings | undefined;
 
   return (
-    <>
+    // A crash inside one game stays inside it: the player gets a way back to
+    // the lobby (balance is server-side, so nothing is lost) and it's reported
+    // tagged with the game type.
+    <ErrorBoundary
+      name={`game:${game.game_type_id}`}
+      resetKeys={[game.id]}
+      fallback={({ reset }) => (
+        <div className="flex h-screen h-[var(--app-vvh,100dvh)] w-full items-center justify-center bg-background">
+          <CrashScreen
+            title="This game crashed"
+            message="Something went wrong while playing. Your balance is safe — any settled bet is stored on the server. The error has been reported."
+            reset={reset}
+            backHref={`/casino/${slug}`}
+            backLabel="Back to lobby"
+          />
+        </div>
+      )}
+    >
       {game.game_type_id === "olympus" && (
         <Olympus
           casinoId={currentCasino.id}
@@ -249,6 +267,6 @@ export function CasinoGame() {
           onExit={exit}
         />
       )}
-    </>
+    </ErrorBoundary>
   );
 }
