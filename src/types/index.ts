@@ -85,8 +85,12 @@ export interface LobbyBannerSlide {
   presetId: string;
   title?: string;
   tag?: string;
-  /** casino_games id the Play button opens; absent = first playable table of the preset's game type. */
-  gameId?: string;
+  /**
+   * casino_games id the Play button opens — any game in the club, not just the
+   * preset's own. null = no button (a plain image + text banner). Absent = the
+   * first playable table of the preset's game type.
+   */
+  gameId?: string | null;
 }
 
 export interface LobbyBannersSettings {

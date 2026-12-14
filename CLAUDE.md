@@ -114,9 +114,12 @@ is configured under **Settings → Club Appearance → Lobby banners**
 - `resolveLobbyBanners` is the gate for whatever is stored: drops unknown presets
   and keys, caps lengths and count, never throws. An absent config is the old
   behaviour (the Olympus banner alone).
-- `lobbyBannerSlides` hides a game slide when the club has no playable table of
-  that type; `gameId` pins the Play button to one instance, falling back to the
-  first playable one.
+- Each slide's **Play opens** picker lists every playable game in the club (any
+  type) plus "No link". `gameId: null` = no button (image + text only); a game id
+  = that game; absent = first playable table of the preset's own type.
+  `slideLink` resolves this for both the lobby and the settings panel; a slide
+  whose chosen game is gone falls back to its preset's type, and a game preset
+  with nothing to open is hidden rather than shown with a dead button.
 
 ## Private Clubs
 

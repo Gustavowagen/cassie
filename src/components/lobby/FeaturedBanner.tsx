@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Info, Play, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, Play, Sparkles } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { ResolvedBanner } from "../../lib/lobbyBanners";
 import { ACCENT_CTA, GLASS } from "./styles";
@@ -65,7 +65,10 @@ export function FeaturedBanner({
       ))}
 
       {count > 1 && (
-        <div className="absolute right-3.5 top-3.5 z-10 flex gap-1.5 md:bottom-[22px] md:right-6 md:top-auto">
+        <div className="absolute right-2.5 top-2.5 z-10 flex items-center gap-1.5 md:bottom-4 md:right-5 md:top-auto md:gap-2">
+          <ArrowButton label="Previous banner" onClick={() => step(-1)}>
+            <ChevronLeft className="h-4 w-4" />
+          </ArrowButton>
           {slides.map((s, i) => (
             <button
               key={s.key}
@@ -79,6 +82,9 @@ export function FeaturedBanner({
               )}
             />
           ))}
+          <ArrowButton label="Next banner" onClick={() => step(1)}>
+            <ChevronRight className="h-4 w-4" />
+          </ArrowButton>
         </div>
       )}
     </section>
@@ -162,6 +168,19 @@ function Slide({
         )}
       </div>
     </div>
+  );
+}
+
+function ArrowButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-black/35 text-white backdrop-blur-md transition-colors hover:bg-black/55 md:h-8 md:w-8"
+    >
+      {children}
+    </button>
   );
 }
 

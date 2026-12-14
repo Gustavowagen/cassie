@@ -70,4 +70,19 @@ describe("lobbyBannerSlides", () => {
   it("shows nothing when disabled", () => {
     expect(lobbyBannerSlides({ ...DEFAULT_LOBBY_BANNERS, enabled: false }, [game("o", "olympus")], all)).toEqual([]);
   });
+
+  it("can link any game in the club, or nothing", () => {
+    const club = [...games, game("m1", "mines")];
+    const cross = resolveLobbyBanners({ slides: [{ presetId: "roulette", gameId: "m1" }, { presetId: "welcome", gameId: "r2" }] });
+    expect(lobbyBannerSlides(cross, club, all).map((s) => s.game?.id)).toEqual(["m1", "r2"]);
+    const none = resolveLobbyBanners({ slides: [{ presetId: "olympus", gameId: null }] });
+    const shown = lobbyBannerSlides(none, [], all);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].game).toBeNull();
+  });
+
+  it("never links an unplayable game", () => {
+    const cfg = resolveLobbyBanners({ slides: [{ presetId: "welcome", gameId: "r1" }] });
+    expect(lobbyBannerSlides(cfg, games, () => false)[0].game).toBeNull();
+  });
 });
