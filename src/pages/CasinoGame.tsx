@@ -18,6 +18,7 @@ import { Tumble } from "../components/games/Tumble";
 import { TugOfWar } from "../components/games/TugOfWar";
 import { CrashScreen, ErrorBoundary } from "../components/ErrorBoundary";
 import { DEFAULT_SLOTS_DESIGN_ID } from "../lib/slotsDesigns";
+import { HowToPlayContext } from "../lib/howToPlay";
 
 // The fullscreen route a big game opens on: /casino/:slug/play/:gameId.
 //
@@ -155,6 +156,8 @@ export function CasinoGame() {
         </div>
       )}
     >
+      {/* This table's own "How to play" text, read by every game's GameInfoPanel. */}
+      <HowToPlayContext.Provider value={game.settings?.howToPlay}>
       {game.game_type_id === "olympus" && (
         <Olympus
           casinoId={currentCasino.id}
@@ -267,6 +270,7 @@ export function CasinoGame() {
           onExit={exit}
         />
       )}
+      </HowToPlayContext.Provider>
     </ErrorBoundary>
   );
 }

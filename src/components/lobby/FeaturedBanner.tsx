@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Info, Play, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, Play, Sparkles, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import type { ResolvedBanner } from "../../lib/lobbyBanners";
+import { applyHowToPlay, defaultGameInfo } from "../../lib/howToPlay";
+import type { CasinoGame } from "../../types";
+import { Modal } from "../ui/modal";
 import { ACCENT_CTA, GLASS } from "./styles";
 
 // The lobby's banner carousel. Slides come from the club's
@@ -23,6 +26,9 @@ export function FeaturedBanner({
 }) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  // The slide whose "How it plays" sheet is open; rendered outside the
+  // carousel so its hover/focus pausing and overflow clipping don't apply.
+  const [rulesFor, setRulesFor] = useState<ResolvedBanner | null>(null);
   const touchX = useRef<number | null>(null);
   const count = slides.length;
   const active = count ? index % count : 0;
@@ -38,6 +44,7 @@ export function FeaturedBanner({
   const step = (d: number) => setIndex((i) => (((i + d) % count) + count) % count);
 
   return (
+    <>
     <section
       aria-roledescription="carousel"
       aria-label="Club announcements"
@@ -60,6 +67,7 @@ export function FeaturedBanner({
           slide={slide}
           visible={i === active}
           onPlay={preview ? undefined : () => onPlay(slide)}
+          onHowToPlay={preview ? undefined : () => setRulesFor(slide)}
           label={`${i + 1} of ${count}`}
         />
       ))}
@@ -88,6 +96,65 @@ export function FeaturedBanner({
         </div>
       )}
     </section>
+
+    {rulesFor?.game && (
+      <Modal onClose={() => setRulesFor(null)} size="md">
+        <HowToPlaySheet
+          game={rulesFor.game}
+          onClose={() => setRulesFor(null)}
+          onPlay={() => {
+            const slide = rulesFor;
+            setRulesFor(null);
+            onPlay(slide);
+          }}
+        />
+      </Modal>
+    )}
+    </>
+  );
+}
+
+// The banner's "How it plays": the linked table's own how-to-play text (its
+// settings.howToPlay), falling back to the built-in copy — the same text the
+// game's info button shows.
+function HowToPlaySheet({ game, onClose, onPlay }: { game: CasinoGame; onClose: () => void; onPlay: () => void }) {
+  const builtIn = defaultGameInfo(game.game_type_id) ?? { title: game.custom_name, description: "" };
+  const info = applyHowToPlay(builtIn, game.settings?.howToPlay);
+  return (
+    <div className="flex max-h-[85vh] flex-col overflow-hidden rounded-2xl border border-white/10 bg-card text-foreground">
+      <div className="flex items-start justify-between gap-3 border-b border-white/10 p-5">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">How it plays</p>
+          <h3 className="text-lg font-bold">{game.custom_name}</h3>
+        </div>
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={onClose}
+          className="rounded-lg p-1 text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+      <div className="space-y-4 overflow-y-auto p-5">
+        {info.description && (
+          <p className="whitespace-pre-line text-sm text-muted-foreground">{info.description}</p>
+        )}
+        {info.rules && info.rules.length > 0 && (
+          <div>
+            <p className="text-sm font-semibold">Rules</p>
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+              {info.rules.map((rule, i) => (
+                <li key={i}>{rule}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+      <div className="flex justify-end border-t border-white/10 p-4">
+        <PlayButton onClick={onPlay} className="h-10 px-5 text-sm" />
+      </div>
+    </div>
   );
 }
 
@@ -95,11 +162,13 @@ function Slide({
   slide,
   visible,
   onPlay,
+  onHowToPlay,
   label,
 }: {
   slide: ResolvedBanner;
   visible: boolean;
   onPlay?: () => void;
+  onHowToPlay?: () => void;
   label: string;
 }) {
   const { preset } = slide;
@@ -153,9 +222,9 @@ function Slide({
         {hasGame && (
           <div className="mt-auto hidden gap-2.5 md:flex">
             <PlayButton onClick={onPlay} className="h-[42px] pl-[18px] pr-[22px] text-sm" />
-            {/* No functionality yet. */}
             <button
               type="button"
+              onClick={onHowToPlay}
               className={cn(
                 GLASS,
                 "flex h-[42px] items-center gap-2 rounded-[10px] pl-3.5 pr-[18px] text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10"

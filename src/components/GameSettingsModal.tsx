@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+import { HowToPlayEditor, type HowToPlayDraft } from "./HowToPlayEditor";
+import { resolveHowToPlay } from "../lib/howToPlay";
 import { SLOTS_DESIGNS, DEFAULT_SLOTS_DESIGN_ID, getSlotsDesign } from "../lib/slotsDesigns";
 import {
   FREE_SPINS_COUNT as OLYMPUS_FREE_SPINS_COUNT,
@@ -169,6 +171,7 @@ export function GameSettingsModal({
   const [freeSpinsCountText, setFreeSpinsCountText] = useState(
     String(initialFreeSpins?.spinsPerPurchase ?? DEFAULT_FREE_SPINS_COUNT)
   );
+  const [howToPlay, setHowToPlay] = useState<HowToPlayDraft>(() => resolveHowToPlay(initialSettings.howToPlay));
   const [view, setView] = useState<"settings" | "design">("settings");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -217,13 +220,18 @@ export function GameSettingsModal({
         maxCost: isFinite(freeSpinsMaxCost) ? freeSpinsMaxCost : initialMaxBet,
         spinsPerPurchase: Number.isInteger(freeSpinsCount) ? freeSpinsCount : DEFAULT_FREE_SPINS_COUNT,
       };
-      const settings = isSlots
+      const gameSettings: Record<string, unknown> = isSlots
         ? { ...initialSettings, rewardMode, houseEdge, design, boardSize }
         : isTumble
           ? { ...initialSettings, houseEdge, design, freeSpins: sanitizedFreeSpins }
           : isOlympus
             ? { ...initialSettings, houseEdge, freeSpins: { enabled: freeSpinsEnabled } }
             : initialSettings;
+      // Blank how-to-play fields mean "built-in text", so store nothing then.
+      const custom = resolveHowToPlay(howToPlay);
+      const { howToPlay: _old, ...rest } = gameSettings;
+      void _old;
+      const settings = custom.description || custom.rules.length ? { ...rest, howToPlay: custom } : rest;
       await onSave(trimmed, minBet, maxBet, settings);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save game");
@@ -586,6 +594,8 @@ export function GameSettingsModal({
             )}
           </div>
         )}
+
+        <HowToPlayEditor gameTypeId={gameTypeId} value={howToPlay} onChange={setHowToPlay} />
 
         {error && <p className="text-xs text-destructive">{error}</p>}
 

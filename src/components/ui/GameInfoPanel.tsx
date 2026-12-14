@@ -1,14 +1,19 @@
+import { useContext } from "react";
 import type { GameInfoEntry } from "../../lib/gameInfo";
+import { applyHowToPlay, HowToPlayContext } from "../../lib/howToPlay";
 
 // Renders in place of a game's body when its info toggle is active. Plain
 // bg-card/foreground tokens so it reads correctly inside every game's theme,
 // including Blackjack's dark glass theme.
-export function GameInfoPanel({ info, onBack }: { info: GameInfoEntry; onBack: () => void }) {
+// The admin's own "How to play" text for this table (settings.howToPlay, via
+// HowToPlayContext) replaces the built-in description/rules where set.
+export function GameInfoPanel({ info: builtIn, onBack }: { info: GameInfoEntry; onBack: () => void }) {
+  const info = applyHowToPlay(builtIn, useContext(HowToPlayContext));
   return (
     <div className="flex h-full flex-col gap-4 overflow-auto bg-card p-5 text-foreground">
       <div>
         <h3 className="text-lg font-bold">{info.title}</h3>
-        <p className="mt-2 text-sm text-muted-foreground">{info.description}</p>
+        <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">{info.description}</p>
       </div>
       {info.rules && info.rules.length > 0 && (
         <div>
