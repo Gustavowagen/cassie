@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { startGameRound, settleRoundStep } from "../_shared/settle.ts";
 import {
   startRound,
   revealTile,
@@ -90,35 +91,19 @@ Deno.serve(async (req) => {
       }
       if (validBet > member.balance) return json({ error: "Insufficient balance" }, 400);
 
-      // One active round at a time.
-      await admin
-        .from("mines_rounds")
-        .delete()
-        .eq("casino_id", casino_id)
-        .eq("user_id", user.id)
-        .neq("status", "complete");
-
       const state = startRound({ bet: validBet, minesCount: mines_count, rng });
-      const balance = roundMoney(member.balance - validBet);
 
-      const [{ data: round }] = await Promise.all([
-        admin
-          .from("mines_rounds")
-          .insert({ casino_id, user_id: user.id, state, status: state.status })
-          .select("id")
-          .single(),
-        admin.from("casino_members").update({ balance }).eq("casino_id", casino_id).eq("user_id", user.id),
-        admin.from("transactions").insert({
-          casino_id,
-          user_id: user.id,
-          amount: -validBet,
-          balance_after: balance,
-          game_type_id: "mines",
-          description: `Mines bet (${mines_count} mines)`,
-        }),
-      ]);
+      // Replaces any unfinished round, inserts this one and takes the stake in
+      // one transaction (start_game_round), so the bet can't race another.
+      const started = await startGameRound(admin, "mines_rounds", casino_id, user.id, state, state.status, {
+        gameTypeId: "mines",
+        stake: validBet,
+        payout: 0,
+        description: `Mines bet (${mines_count} mines)`,
+      });
+      if (!started.ok) return json({ error: started.error }, started.status);
 
-      return json(sanitize(state, round!.id, balance));
+      return json(sanitize(state, started.value.roundId, started.value.balance));
     }
 
     if (body.action === "reveal") {
@@ -141,38 +126,21 @@ Deno.serve(async (req) => {
         return json({ error: (e as Error).message }, 400);
       }
 
-      const writes: Promise<unknown>[] = [
-        admin
-          .from("mines_rounds")
-          .update({ state: next, status: next.status, updated_at: new Date().toISOString() })
-          .eq("id", round_id),
-      ];
+      // Saves the reveal only if the round is still at the version read, and
+      // credits any payout in the same transaction.
+      const complete = next.status === "complete";
+      const settled = await settleRoundStep(admin, "mines_rounds", round_id, user.id, round.version, next, next.status, {
+        gameTypeId: "mines",
+        stake: 0,
+        payout: complete ? roundMoney(next.payout ?? 0) : 0,
+        description: null,
+        payoutDescription: complete
+          ? next.outcome === "hit_mine" ? "Mines: hit a mine" : "Mines: cleared the board"
+          : null,
+      });
+      if (!settled.ok) return json({ error: settled.error }, settled.status);
 
-      const { data: member } = await admin
-        .from("casino_members")
-        .select("balance")
-        .eq("casino_id", round.casino_id)
-        .eq("user_id", user.id)
-        .single();
-
-      let balance = member!.balance;
-      if (next.status === "complete") {
-        balance = roundMoney(member!.balance + (next.payout ?? 0));
-        writes.push(
-          admin.from("casino_members").update({ balance }).eq("casino_id", round.casino_id).eq("user_id", user.id),
-          admin.from("transactions").insert({
-            casino_id: round.casino_id,
-            user_id: user.id,
-            amount: next.payout ?? 0,
-            balance_after: balance,
-            game_type_id: "mines",
-            description: next.outcome === "hit_mine" ? "Mines: hit a mine" : "Mines: cleared the board",
-          })
-        );
-      }
-
-      await Promise.all(writes);
-      return json(sanitize(next, round_id, balance));
+      return json(sanitize(next, round_id, settled.value));
     }
 
     if (body.action === "cashout") {
@@ -195,31 +163,18 @@ Deno.serve(async (req) => {
         return json({ error: (e as Error).message }, 400);
       }
 
-      const { data: member } = await admin
-        .from("casino_members")
-        .select("balance")
-        .eq("casino_id", round.casino_id)
-        .eq("user_id", user.id)
-        .single();
-      const balance = roundMoney(member!.balance + (next.payout ?? 0));
+      // Only one cash-out can match the round's version while it is still
+      // active, so firing it twice pays once; the other gets a 409.
+      const settled = await settleRoundStep(admin, "mines_rounds", round_id, user.id, round.version, next, next.status, {
+        gameTypeId: "mines",
+        stake: 0,
+        payout: roundMoney(next.payout ?? 0),
+        description: null,
+        payoutDescription: "Mines: cashed out",
+      });
+      if (!settled.ok) return json({ error: settled.error }, settled.status);
 
-      await Promise.all([
-        admin
-          .from("mines_rounds")
-          .update({ state: next, status: next.status, updated_at: new Date().toISOString() })
-          .eq("id", round_id),
-        admin.from("casino_members").update({ balance }).eq("casino_id", round.casino_id).eq("user_id", user.id),
-        admin.from("transactions").insert({
-          casino_id: round.casino_id,
-          user_id: user.id,
-          amount: next.payout ?? 0,
-          balance_after: balance,
-          game_type_id: "mines",
-          description: "Mines: cashed out",
-        }),
-      ]);
-
-      return json(sanitize(next, round_id, balance));
+      return json(sanitize(next, round_id, settled.value));
     }
 
     return json({ error: "Unknown action" }, 400);

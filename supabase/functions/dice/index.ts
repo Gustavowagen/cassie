@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { settleGame } from "../_shared/settle.ts";
 import {
   rollValue,
   winChanceFor,
@@ -104,24 +105,14 @@ Deno.serve(async (req) => {
     const roll = rollValue(rng);
     const won = isWin(roll, target, direction);
     const payout = won ? roundMoney(validBet * multiplier) : 0;
-    const net = roundMoney(payout - validBet);
-    const balance = roundMoney(member.balance + net);
-
-    await Promise.all([
-      admin
-        .from("casino_members")
-        .update({ balance })
-        .eq("casino_id", casino_id)
-        .eq("user_id", user.id),
-      admin.from("transactions").insert({
-        casino_id,
-        user_id: user.id,
-        amount: net,
-        balance_after: balance,
-        game_type_id: "dice",
-        description: `Dice: rolled ${roll.toFixed(2)}, needed ${direction} ${target.toFixed(2)}`,
-      }),
-    ]);
+    const settled = await settleGame(admin, casino_id, user.id, {
+      gameTypeId: "dice",
+      stake: validBet,
+      payout,
+      description: `Dice: rolled ${roll.toFixed(2)}, needed ${direction} ${target.toFixed(2)}`,
+    });
+    if (!settled.ok) return json({ error: settled.error }, settled.status);
+    const balance = settled.value;
 
     return json({ roll, target, direction, winChance, multiplier, won, payout, balance });
   } catch (e) {

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { settleGame, settleRoundStep } from "../_shared/settle.ts";
 import { startRound, addStake, pull, sanitize, roundMoney, type RoundState, type Side } from "./engine.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -39,29 +40,10 @@ interface RoundRow {
   version: number;
 }
 
-// Every balance change goes through settle_game_result (service key only,
-// migration 070), which locks the member row, so concurrent stakes can't race
-// a stale read-then-write.
-async function applyNet(
-  admin: SupabaseClient,
-  userId: string,
-  casinoId: string,
-  net: number,
-  description: string,
-): Promise<{ balance?: number; error?: Response }> {
-  const { data, error } = await admin.rpc("settle_game_result", {
-    p_casino_id: casinoId,
-    p_user_id: userId,
-    p_game_type_id: GAME,
-    p_net_amount: net,
-    p_description: description,
-  });
-  if (error) {
-    const status = /insufficient/i.test(error.message) ? 400 : /member/i.test(error.message) ? 403 : 500;
-    return { error: json({ error: /insufficient/i.test(error.message) ? "Insufficient balance" : error.message }, status) };
-  }
-  return { balance: Number(data) };
-}
+// Every balance change goes through the service-only settle RPCs (migration
+// 070), which lock the member row, so concurrent stakes can't race a stale
+// read-then-write. Steps on an existing round also save the round in the same
+// transaction, conditional on its version.
 
 async function betLimits(admin: SupabaseClient, casinoGameId: string, casinoId: string) {
   const { data } = await admin
@@ -119,16 +101,6 @@ Deno.serve(async (req) => {
       return data as RoundRow | null;
     }
 
-    // Conditional on the version read, so a concurrent write makes this a no-op.
-    async function saveRound(row: RoundRow, next: RoundState): Promise<boolean> {
-      const { data } = await admin
-        .from("tug_rounds")
-        .update({ state: next, status: next.status, version: row.version + 1, updated_at: new Date().toISOString() })
-        .eq("id", row.id)
-        .eq("version", row.version)
-        .select("id");
-      return (data?.length ?? 0) === 1;
-    }
 
     // The player's unfinished round in this casino, if any — stakes already
     // paid into it are never thrown away, so the client resumes it on open.
@@ -175,18 +147,17 @@ Deno.serve(async (req) => {
       }
 
       const stake = state.stakes[0];
-      const res = await applyNet(
-        admin,
-        user.id,
-        casino_id,
-        -amount,
-        `Tug of War: ${amount} on ${sideName(side)} at ${stake.multiplier}x`,
-      );
-      if (res.error) {
+      const res = await settleGame(admin, casino_id, user.id, {
+        gameTypeId: GAME,
+        stake: amount,
+        payout: 0,
+        description: `Tug of War: ${amount} on ${sideName(side)} at ${stake.multiplier}x`,
+      });
+      if (!res.ok) {
         await admin.from("tug_rounds").delete().eq("id", round.id);
-        return res.error;
+        return json({ error: res.error }, res.status);
       }
-      return json(sanitize(state, round.id, res.balance!));
+      return json(sanitize(state, round.id, res.value));
     }
 
     if (body.action === "stake") {
@@ -207,21 +178,18 @@ Deno.serve(async (req) => {
       }
       const stake = next.stakes[next.stakes.length - 1];
 
-      const res = await applyNet(
-        admin,
-        user.id,
-        row.casino_id,
-        -amount,
-        `Tug of War: ${amount} on ${sideName(side)} at ${stake.multiplier}x`,
-      );
-      if (res.error) return res.error;
-
-      if (!(await saveRound(row, next))) {
-        // The round moved on under us — hand the chips straight back.
-        const refund = await applyNet(admin, user.id, row.casino_id, amount, "Tug of War: stake refunded");
-        return json({ error: "The rope moved before your stake landed — try again", balance: refund.balance }, 409);
+      // Stake and round save land together, or neither does.
+      const res = await settleRoundStep(admin, "tug_rounds", row.id, user.id, row.version, next, next.status, {
+        gameTypeId: GAME,
+        stake: amount,
+        payout: 0,
+        description: `Tug of War: ${amount} on ${sideName(side)} at ${stake.multiplier}x`,
+      });
+      if (!res.ok) {
+        const error = res.status === 409 ? "The rope moved before your stake landed — try again" : res.error;
+        return json({ error }, res.status);
       }
-      return json(sanitize(next, row.id, res.balance!));
+      return json(sanitize(next, row.id, res.value));
     }
 
     if (body.action === "pull") {
@@ -236,23 +204,19 @@ Deno.serve(async (req) => {
       } catch (e) {
         return json({ error: (e as Error).message }, 400);
       }
-      if (!(await saveRound(row, next))) return json({ error: "Round changed — try again" }, 409);
-
-      let balance: number;
-      if (next.status === "complete" && (next.payout ?? 0) > 0) {
-        const res = await applyNet(
-          admin,
-          user.id,
-          row.casino_id,
-          next.payout!,
-          `Tug of War: ${sideName(next.winner!)} won${next.knockout ? " by knockout" : next.clinched ? ` (clinched after pull ${next.done})` : ""}`,
-        );
-        if (res.error) return res.error;
-        balance = res.balance!;
-      } else {
-        balance = await currentBalance(row.casino_id);
-      }
-      return json(sanitize(next, row.id, balance));
+      // Round save and any payout land together; a second pull of the same
+      // version finds nothing to update and gets a 409, so it can't pay twice.
+      const won = next.status === "complete" && (next.payout ?? 0) > 0;
+      const res = await settleRoundStep(admin, "tug_rounds", row.id, user.id, row.version, next, next.status, {
+        gameTypeId: GAME,
+        stake: 0,
+        payout: won ? roundMoney(next.payout!) : 0,
+        description: won
+          ? `Tug of War: ${sideName(next.winner!)} won${next.knockout ? " by knockout" : next.clinched ? ` (clinched after pull ${next.done})` : ""}`
+          : null,
+      });
+      if (!res.ok) return json({ error: res.error }, res.status);
+      return json(sanitize(next, row.id, res.value));
     }
 
     return json({ error: "Unknown action" }, 400);
