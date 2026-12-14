@@ -19,6 +19,7 @@ import { GetChipsModal } from "./GetChipsModal";
 import { LobbySidebar } from "./LobbySidebar";
 import { LobbyTopBar } from "./LobbyTopBar";
 import { NotificationsModal } from "./NotificationsModal";
+import { ClubInfoModal } from "./ClubInfoModal";
 import { PromoCards } from "./PromoCards";
 import { RecentWins } from "./RecentWins";
 import { ACCENT_CTA, ACCENT_SOFT, ACCENT_TEXT, GLASS, SWIPE_ROW } from "./styles";
@@ -34,13 +35,15 @@ interface Props {
   codeCopied: boolean;
   onCopyCode: () => void;
   lastSpinAt: string | null | undefined;
+  isOwner: boolean;
+  onLeave: () => Promise<void>;
 }
 
 // The casino's Games tab: top bar, desktop category rail, featured banner,
 // daily cards, recent wins and the game grid. Search and category filters
 // work on the loaded game list; features without a backend render as inert
 // buttons (marked "No functionality yet").
-export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack, canAdmin, codeCopied, onCopyCode, lastSpinAt }: Props) {
+export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack, canAdmin, codeCopied, onCopyCode, lastSpinAt, isOwner, onLeave }: Props) {
   const [query, setQuery] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
@@ -58,6 +61,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
   }, []);
   const { user } = useAuthStore();
   const [getChipsOpen, setGetChipsOpen] = useState(false);
+  const [clubInfoOpen, setClubInfoOpen] = useState(false);
 
   const { listNotifications, markNotificationsRead } = useNotifications();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -142,6 +146,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
           onOpenGetChips={() => setGetChipsOpen(true)}
           hasUnread={hasUnread}
           onOpenNotifications={openNotifications}
+          onOpenClubInfo={() => setClubInfoOpen(true)}
         />
 
         <div className="lg:flex lg:items-start lg:gap-5">
@@ -155,6 +160,7 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
             codeCopied={codeCopied}
             onCopyCode={onCopyCode}
             rules={casino.rules}
+            onOpenClubInfo={() => setClubInfoOpen(true)}
           />
 
           <div className="min-w-0 flex-1 space-y-6 lg:space-y-7">
@@ -249,6 +255,15 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
             onClose={() => setNotificationsOpen(false)}
           />
         </Modal>
+      )}
+      {clubInfoOpen && (
+        <ClubInfoModal
+          casino={casino}
+          balance={balance}
+          isOwner={isOwner}
+          onLeave={onLeave}
+          onClose={() => setClubInfoOpen(false)}
+        />
       )}
     </div>
   );

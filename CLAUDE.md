@@ -122,6 +122,16 @@ send a request, which the owner or an admin accepts or denies. Migrations 060-06
   policy.** Migration 062 dropped the `"Users can join casinos"` policy, so a
   direct insert fails RLS. Membership rows are created only by `join_casino`,
   `auto_join_owner` and `accept_join_request`.
+- **Leaving, removing, deleting** (migration 067): membership rows are deleted
+  only by `leave_casino` (not the owner), `remove_member` (owner: anyone but
+  themselves; admins: members/agents, not admins) and `delete_casino` (owner,
+  must type the club name; all child tables cascade). Removal is **not** a ban —
+  the user can rejoin or send a new request immediately. Their balance at exit
+  is parked in `former_members` (RLS on, no policies) and restored by
+  `join_casino` / `accept_join_request` instead of the starting balance, so
+  leave-and-rejoin is not a free refill. Members leave from the club info sheet
+  (`src/components/lobby/ClubInfoModal.tsx`, opened from the club name);
+  `useBalance` clears the membership live when the row is deleted.
 - Non-members see `src/components/JoinGate.tsx` on a club page (code entry,
   pending state, cancel, declined line). Requests are resolved under
   **Members → Requests** (`src/components/members/JoinRequestsPanel.tsx`);

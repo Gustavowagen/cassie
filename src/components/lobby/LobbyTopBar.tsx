@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Bell, Check, Copy, Plus, Search, SlidersHorizontal, Users } from "lucide-react";
+import { ArrowLeft, Bell, Check, ChevronDown, Copy, Plus, Search, SlidersHorizontal, Users } from "lucide-react";
 import {
   avatarGradient,
   avatarPresetKeyFromUrl,
@@ -27,6 +27,7 @@ interface Props {
   onOpenGetChips: () => void;
   hasUnread: boolean;
   onOpenNotifications: () => void;
+  onOpenClubInfo: () => void;
 }
 
 // Casino identity, search, balance and account controls. Below `lg` the
@@ -43,6 +44,7 @@ export function LobbyTopBar({
   onOpenGetChips,
   hasUnread,
   onOpenNotifications,
+  onOpenClubInfo,
 }: Props) {
   const memberLabel =
     casino.member_count === 0
@@ -78,7 +80,15 @@ export function LobbyTopBar({
             )}
           </span>
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-extrabold tracking-tight">{casino.name}</p>
+            {/* Opens club info: description, house rules, leave. */}
+            <button
+              type="button"
+              onClick={onOpenClubInfo}
+              className="flex max-w-full items-center gap-1 text-left transition-colors hover:text-slate-200"
+            >
+              <span className="truncate text-[15px] font-extrabold tracking-tight">{casino.name}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            </button>
             <div className="flex min-w-0 items-center gap-2">
               <span className="hidden truncate text-xs text-muted-foreground sm:inline">{memberLabel}</span>
               {/* Phones: the balance pill leaves no room for the full label. */}

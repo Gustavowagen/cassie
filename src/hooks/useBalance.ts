@@ -53,6 +53,19 @@ export function useBalance(casinoId: string | undefined): { loading: boolean } {
           }
         }
       )
+      // Removed from the club (or the club was deleted): drop the membership
+      // so the page falls back to the join gate. Postgres can't filter DELETE
+      // events and only sends the primary key, so match on the row id.
+      .on(
+        "postgres_changes",
+        { event: "DELETE", schema: "public", table: "casino_members" },
+        (payload) => {
+          const current = useCasinoStore.getState().membership;
+          if (current && (payload.old as { id?: string }).id === current.id) {
+            setMembership(null);
+          }
+        }
+      )
       .subscribe();
 
     return () => {
