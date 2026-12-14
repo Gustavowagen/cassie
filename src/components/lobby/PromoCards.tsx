@@ -50,15 +50,27 @@ export function PromoCards({
 
   if (!config.enabled && !leaderboard.enabled) return null;
 
+  // With only one card switched on there is nothing to swipe or pair it with,
+  // so centre it instead of leaving it pinned to the left edge. At xl it keeps
+  // the width it would have as one half of the two-up grid.
+  const single = config.enabled !== leaderboard.enabled;
+
   return (
     <>
-      <div className={cn(SWIPE_ROW, "gap-2.5 md:mx-0 md:px-0 xl:grid xl:gap-4 xl:overflow-visible", "xl:grid-cols-2")}>
+      <div
+        className={cn(
+          SWIPE_ROW,
+          "gap-2.5 md:mx-0 md:px-0",
+          single ? "justify-center" : "xl:grid xl:grid-cols-2 xl:gap-4 xl:overflow-visible",
+        )}
+      >
         {config.enabled && (
           <PromoCard
             title={config.title}
             subtitle={config.subtitle}
             icon={Sparkles}
             glow="rgba(236,72,153,0.32)"
+            single={single}
             action={
               <button
                 type="button"
@@ -82,6 +94,7 @@ export function PromoCards({
             subtitle={leaderboardSubtitle(leaderboard)}
             icon={Crown}
             glow="rgba(245,158,11,0.28)"
+            single={single}
             action={
               <button
                 type="button"
@@ -126,6 +139,7 @@ function PromoCard({
   glow,
   action,
   art,
+  single,
 }: {
   title: string;
   subtitle: string;
@@ -133,10 +147,16 @@ function PromoCard({
   glow: string;
   action: ReactNode;
   art: ReactNode;
+  single: boolean;
 }) {
   return (
     <div
-      className="relative flex h-[118px] w-[260px] shrink-0 snap-start flex-col items-start gap-1 overflow-hidden rounded-2xl border border-white/10 p-4 md:w-[280px] xl:h-[148px] xl:w-auto xl:gap-1.5 xl:p-5"
+      className={cn(
+        "relative flex h-[118px] w-[260px] shrink-0 snap-start flex-col items-start gap-1 overflow-hidden rounded-2xl border border-white/10 p-4 md:w-[280px] xl:h-[148px] xl:gap-1.5 xl:p-5",
+        // Alone in a centred flex row, auto width would collapse to the text;
+        // match the half-row width it has in the two-up grid instead.
+        single ? "xl:w-[calc(50%-0.5rem)]" : "xl:w-auto",
+      )}
       style={{
         background: `radial-gradient(circle at 84% 78%, ${glow}, transparent 55%), linear-gradient(135deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02))`,
       }}
