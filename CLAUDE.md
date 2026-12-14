@@ -100,17 +100,42 @@ Owner-configurable things that are not games live in `casinos.settings.specialFe
   itself, so they hold server-side. Staff = the owner plus admin/agent members.
   If both Daily spin and Leaderboard are off, the promo row is not rendered.
 
+## Lobby Banners
+
+The banner carousel at the top of the lobby (`src/components/lobby/FeaturedBanner.tsx`)
+is configured under **Settings → Club Appearance → Lobby banners**
+(`src/components/settings/LobbyBannersPanel.tsx`) and stored in
+`casinos.settings.lobbyBanners` (`enabled`, `slides` (max 5), `intervalSec` 3-30).
+
+- Admins only pick from bundled presets (`BANNER_PRESETS` in `src/lib/lobbyBanners.ts`,
+  art in `public/banners/`) and may override a slide's label/headline (plain text,
+  capped). Never add a free image URL or link field — the settings jsonb is
+  writable by any club admin and shown to every member.
+- `resolveLobbyBanners` is the gate for whatever is stored: drops unknown presets
+  and keys, caps lengths and count, never throws. An absent config is the old
+  behaviour (the Olympus banner alone).
+- `lobbyBannerSlides` hides a game slide when the club has no playable table of
+  that type; `gameId` pins the Play button to one instance, falling back to the
+  first playable one.
+
 ## Private Clubs
 
 A club is Open or Private. Private means a user must type the club's join code and
 send a request, which the owner or an admin accepts or denies. Migrations 060-062.
 
 - `casinos.is_private` (default `false`, so existing clubs stay open) is written
-  only through the `set_casino_privacy` RPC (owner/admin), by convention: admins
-  cannot update `casinos` at all and the settings screens save whole objects, but
-  RLS does not stop the owner's direct update, so never write it that way or via
-  `settings`. Edited under **Settings → General**
-  (`src/components/settings/GeneralPanel.tsx`).
+  only through the `set_casino_privacy` RPC (owner/admin); a direct client write is
+  refused by column privileges (see **Casino column lockdown** below). Edited under
+  **Settings → General** (`src/components/settings/GeneralPanel.tsx`).
+- **Casino column lockdown** (migration 071): the casinos update policy lets the
+  owner and admins update the row, but column privileges limit what clients
+  (`authenticated`) may write: `description`, `theme`, `settings`, `rules` on
+  update, and `name`, `slug`, `description`, `owner_id`, `settings`, `theme`,
+  `rules` on insert. `owner_id`, `member_count`, `join_code`, `is_private`,
+  `is_active` etc. change only through SECURITY DEFINER RPCs/triggers
+  (`transfer_casino_ownership`, `set_casino_privacy`, `casinos_member_count_sync`).
+  Direct deletes are revoked too; use `delete_casino`. If a settings screen needs
+  a new column, add it to the grant instead of widening the table privileges.
 - `join_requests` is RPC-only: `request_to_join`, `cancel_join_request`,
   `accept_join_request`, `deny_join_request`, `list_join_requests`,
   `get_my_join_request`. Owners/admins get a select policy
@@ -148,17 +173,32 @@ send a request, which the owner or an admin accepts or denies. Migrations 060-06
 1. If needed, insert a new row into `game_types` (via migration).
 2. Create `src/components/games/<GameName>.tsx` with the game UI.
 3. Wire up the surface (see **Game Surfaces** above): add the game to `FULLSCREEN_GAME_IDS` and give it a render branch in `CasinoGame.tsx`.
-4. Use the `transactions` table to record bet/win with `supabase.from('transactions').insert(...)`. Simplest route for a synchronous result: `admin.rpc('settle_game_result', { p_casino_id, p_user_id, p_game_type_id, p_net_amount, p_description })` (migration 070), which moves the balance and writes the ledger row atomically. **Never grant a function that moves chips to `authenticated`/`anon`, and never let a function take the amount from the client** — the old `record_game_result` did both, and anyone could mint chips from the browser console. Balance-moving RPCs are called with the service key from an edge function, after it has decided the outcome itself.
+4. Record every bet/win through the settle helpers in `supabase/functions/_shared/settle.ts` (migration 072), never by reading the balance and writing a new one back — two overlapping requests would overwrite each other (lost losses, double cash-outs). `settleGame` covers a synchronous round (stake + payout, one net ledger row); `startGameRound` / `settleRoundStep` cover multi-step rounds and advance the round row in the same transaction, only if it is still at the `version` read and not complete, so a repeated cash-out pays once. Each locks the member row, refuses a stake the balance doesn't cover, and writes balance + ledger together. Deploy with `../_shared/settle.ts` included. **Never grant a function that moves chips to `authenticated`/`anon`, and never let a function take the amount from the client** — the old `record_game_result` did both, and anyone could mint chips from the browser console. Balance-moving RPCs are called with the service key from an edge function, after it has decided the outcome itself. (`settle_game_result`, migration 070, still exists but no game uses it.)
    - **Rate limit**: the edge function must call `allowRequest(admin, user.id)` from `supabase/functions/_shared/rateLimit.ts` straight after the auth check and return 429 when it's false. The limit (10/s, 300/min) is per user across all games, backed by the service-only `hit_rate_limit` RPC (migration 069). Deploy with the shared file included as `../_shared/rateLimit.ts`.
 5. Win/loss feedback: on a loss, show nothing (no banner, no modal, no loss text) — the UI just returns to a neutral state. On a win, play a winning animation/effect (e.g. particle burst, payout pop-in). See `src/components/games/Mines.tsx` or `Dice.tsx` for the pattern to follow.
 6. Balance must update instantly, both serverside and frontend, the moment a bet is placed:
-   - **Serverside**: deduct the bet from `casino_members.balance` in the same request/action that places the bet (see any edge function in `supabase/functions/`). If the round resolves synchronously (Dice, Roulette, Plinko), compute `net = payout - bet` and apply it in one atomic update so the deduction and any payout land together. If the round is multi-step (Mines, Blackjack), deduct the bet on the "start" step and credit any payout on the step that resolves it — never leave a bet un-deducted while a round is in progress.
+   - **Serverside**: deduct the bet from `casino_members.balance` in the same request/action that places the bet (see any edge function in `supabase/functions/`). If the round resolves synchronously (Dice, Roulette, Plinko), pass stake and payout to `settleGame` so the deduction and any payout land in one atomic update. If the round is multi-step (Mines, Blackjack), deduct the bet on the "start" step and credit any payout on the step that resolves it — never leave a bet un-deducted while a round is in progress.
    - **Frontend**: for a game whose outcome is already decided when the bet is placed but revealed through a suspense animation (Dice's slide, Roulette's wheel/ball, Plinko's drop), deduct the full bet from local balance the instant the bet is placed — unconditionally, before the animation resolves and before the server response even needs to be waited on. Never let the balance jump straight to its final win/loss value ahead of the animation; that spoils the outcome (e.g. seeing you won roulette before the ball lands). Only apply the server's authoritative post-round balance — which is what credits any payout — once the animation has actually finished (await the animation's own completion signal, e.g. `wheelRef.current.spinTo()`'s promise; where there's no such promise, gate it behind a timeout matching the CSS transition, e.g. Dice's `REVEAL_MS`). If the request itself fails, roll back the optimistic deduction. For multi-step games (Mines, Blackjack) where each step's own action *is* the reveal (no separate suspense animation on top), keep updating balance straight from the server response as before — deduct on the "start" step, credit on the step that resolves it.
 7. **Fill sizing**: the game's surface and its main visual centerpiece (reels, wheel, board, cards) must grow on larger screens instead of sitting small with empty space around them.
    - The root is the viewport (`w-full h-screen h-[var(--app-vvh,100dvh)]` — the var keeps mobile browser chrome from cropping it), so there's nothing to size. Where a header sits above the scene, size the centerpiece in container-query units against the scene box rather than `vh`, so it can't run under the header — see `.oly-in-page .oly-machine`'s `11.4cqh` in `Olympus.tsx`, paired with `container-type: size` on `.oly-scene`.
    - The centerpiece's own scale (cell size, wheel diameter, card size, etc.) is a CSS `clamp(minPx, Nvw, maxPx)`, not a fixed px value or discrete breakpoint jump — so it grows continuously with viewport width up to a sensible cap, and floors at a usable minimum on mobile. See `--cell: clamp(64px, 6.5vw, 108px)` in `Slots.tsx`'s reel grid, or the wheel's `md:max-w-[clamp(320px,25vw,520px)]` in `Roulette.tsx` (that file's separate small-viewport/portrait sizing is intentional and shouldn't be folded into the same clamp).
    - Sanity-check at a small viewport (~375px) and a large one (~1920px) — both ends of the clamp should look right, not just the middle.
 8. **Info button**: add a `GAME_INFO` entry for the game in `src/lib/gameInfo.ts` (title, description, and rules bullets sourced from the actual engine behavior — not guessed), then place `<GameInfoButton>` beside `<BackdropToggleButton>` in the game's header. Toggling it swaps the body content for `<GameInfoPanel>` (see `src/components/games/Mines.tsx` for the pattern); the header stays functional and no round state is lost.
+
+## Security & Exploit Review
+
+Treat exploit security as if this were a real-money casino. Chips are play money, but any way for a user to gain chips, see outcomes early, or break a game is a real bug. **Whenever anything new is built or changed (games, edge functions, RPCs, migrations, RLS policies, special features, settings), review it for leaks and exploits before calling it done**, and fix what you find instead of only noting it.
+
+Check at least:
+
+- **Trust nothing from the client**: bets, payouts, multipliers, odds, balances, game state and settings must be computed and validated server-side (edge function / RPC). Reject negative, zero, fractional, NaN, huge or out-of-limit amounts.
+- **Outcome leaks**: no result, seed, mine layout, deck order or next card is sent to the client before it is revealed. Check network responses, not just the UI.
+- **Balance integrity**: deductions and payouts are atomic (row lock / single update); balance can't go negative; no double-crediting through retries, replays, parallel requests or race conditions; a round can't be resolved twice or cashed out after it ended.
+- **Access control**: RLS and RPC grants stop users reading or writing other users' data, other clubs' data, or calling service-only RPCs. Remember a scoped RPC doesn't help if the table's own RLS is permissive.
+- **Abuse loops**: free-chip sources (daily spin, leave/rejoin, join requests, starting balance, refunds on abandoned rounds) can't be farmed or reset; rate limits apply.
+- **Role escalation**: members can't act as admin/agent/owner, and admins can't exceed their limits.
+
+Mention what was checked (and anything left open) when reporting the work.
 
 ## Test Account
 

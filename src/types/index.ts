@@ -75,6 +75,26 @@ export interface CasinoSettings {
   // resolves (via resolveDailySpin) to the default wheel with enabled:false,
   // so nothing appears in an existing lobby until an owner opts in.
   specialFeatures?: SpecialFeaturesSettings;
+  // Lobby banner carousel (Settings → Club Appearance). Absent = the Olympus
+  // banner on its own, which is what every club showed before this existed.
+  lobbyBanners?: LobbyBannersSettings;
+}
+
+/** One carousel slide: a bundled preset, optionally retitled, optionally pinned to a game instance. */
+export interface LobbyBannerSlide {
+  presetId: string;
+  title?: string;
+  tag?: string;
+  /** casino_games id the Play button opens; absent = first playable table of the preset's game type. */
+  gameId?: string;
+}
+
+export interface LobbyBannersSettings {
+  enabled: boolean;
+  /** Up to 5, shown in this order. */
+  slides: LobbyBannerSlide[];
+  /** Seconds each slide stays up before the carousel moves on. */
+  intervalSec: number;
 }
 
 /** Mirror of the daily-spin edge function's success response. */

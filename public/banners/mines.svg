@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#06131f"/>
+      <stop offset="100%" stop-color="#0b2433"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#20e3b2" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#20e3b2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a3f55"/>
+      <stop offset="100%" stop-color="#1a2a3b"/>
+    </linearGradient>
+    <linearGradient id="gem" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#b8ffe9"/>
+      <stop offset="50%" stop-color="#20e3b2"/>
+      <stop offset="100%" stop-color="#0a8a6a"/>
+    </linearGradient>
+    <radialGradient id="bomb" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#5a5a66"/>
+      <stop offset="100%" stop-color="#0d0d12"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="640" fill="url(#bg)"/>
+  <circle cx="1140" cy="320" r="400" fill="url(#glow)"/>
+  <g transform="translate(900 60)">
+    <g id="row">
+      <rect x="0" y="0" width="92" height="92" rx="14" fill="url(#tile)"/>
+      <rect x="104" y="0" width="92" height="92" rx="14" fill="url(#tile)"/>
+      <rect x="208" y="0" width="92" height="92" rx="14" fill="url(#tile)"/>
+      <rect x="312" y="0" width="92" height="92" rx="14" fill="url(#tile)"/>
+      <rect x="416" y="0" width="92" height="92" rx="14" fill="url(#tile)"/>
+    </g>
+    <use href="#row" y="104"/>
+    <use href="#row" y="208"/>
+    <use href="#row" y="312"/>
+    <use href="#row" y="416"/>
+  </g>
+  <g fill="#0c3b34">
+    <rect x="1004" y="60" width="92" height="92" rx="14"/>
+    <rect x="1108" y="164" width="92" height="92" rx="14"/>
+    <rect x="900" y="268" width="92" height="92" rx="14"/>
+    <rect x="1212" y="268" width="92" height="92" rx="14"/>
+    <rect x="1108" y="372" width="92" height="92" rx="14"/>
+    <rect x="1316" y="164" width="92" height="92" rx="14"/>
+  </g>
+  <g fill="url(#gem)" stroke="#e0fff6" stroke-width="2">
+    <path d="M1050 82 L1078 100 L1050 132 L1022 100 Z"/>
+    <path d="M1154 186 L1182 204 L1154 236 L1126 204 Z"/>
+    <path d="M946 290 L974 308 L946 340 L918 308 Z"/>
+    <path d="M1258 290 L1286 308 L1258 340 L1230 308 Z"/>
+    <path d="M1154 394 L1182 412 L1154 444 L1126 412 Z"/>
+    <path d="M1362 186 L1390 204 L1362 236 L1334 204 Z"/>
+  </g>
+  <rect x="1316" y="372" width="92" height="92" rx="14" fill="#3b0c18"/>
+  <circle cx="1362" cy="422" r="26" fill="url(#bomb)"/>
+  <path d="M1376 398 q10 -14 22 -10" stroke="#c9a46a" stroke-width="4" fill="none"/>
+  <circle cx="1400" cy="388" r="6" fill="#ffb03a"/>
+  <g transform="translate(1460 90)">
+    <rect x="-80" y="-30" width="160" height="60" rx="30" fill="#20e3b2"/>
+    <text x="0" y="12" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="32" fill="#04241c">×4.70</text>
+  </g>
+</svg>

@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { settleGame } from "../_shared/settle.ts";
 import { calcPayout, numColor, numLabel, roundMoney, totalBet, validateBets } from "./engine.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -83,17 +84,14 @@ Deno.serve(async (req) => {
 
     const result = Math.floor(rng() * 38);
     const winAmount = roundMoney(calcPayout(result, bets));
-    const net = roundMoney(winAmount - total);
-    const balance = roundMoney(member.balance + net);
-
-    await Promise.all([
-      admin.from("casino_members").update({ balance })
-        .eq("casino_id", casino_id).eq("user_id", user.id),
-      admin.from("transactions").insert({
-        casino_id, user_id: user.id, amount: net, balance_after: balance,
-        game_type_id: "roulette", description: `Roulette: ${numLabel(result)} (${numColor(result)})`,
-      }),
-    ]);
+    const settled = await settleGame(admin, casino_id, user.id, {
+      gameTypeId: "roulette",
+      stake: total,
+      payout: winAmount,
+      description: `Roulette: ${numLabel(result)} (${numColor(result)})`,
+    });
+    if (!settled.ok) return json({ error: settled.error }, settled.status);
+    const balance = settled.value;
 
     return json({ result, payout: winAmount, balance });
   } catch (e) {

@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { allowRequest, RATE_LIMIT_MESSAGE } from "../_shared/rateLimit.ts";
+import { settleGame } from "../_shared/settle.ts";
 import {
   playRound,
   playFreeSpins,
@@ -87,30 +88,25 @@ async function loadContext(
   return { member, cg };
 }
 
-/** One atomic settle: the balance and the ledger row land together. */
+/**
+ * One atomic settle (settle_game RPC): stake check, balance and ledger row in
+ * a single locked transaction. Returns the new balance or an error response.
+ */
 async function settle(
   admin: ReturnType<typeof createClient>,
   casinoId: string,
   userId: string,
-  net: number,
-  balance: number,
+  stake: number,
+  payout: number,
   description: string
-) {
-  await Promise.all([
-    admin
-      .from("casino_members")
-      .update({ balance })
-      .eq("casino_id", casinoId)
-      .eq("user_id", userId),
-    admin.from("transactions").insert({
-      casino_id: casinoId,
-      user_id: userId,
-      amount: net,
-      balance_after: balance,
-      game_type_id: "olympus",
-      description,
-    }),
-  ]);
+): Promise<number | Response> {
+  const settled = await settleGame(admin, casinoId, userId, {
+    gameTypeId: "olympus",
+    stake,
+    payout,
+    description,
+  });
+  return settled.ok ? settled.value : json({ error: settled.error }, settled.status);
 }
 
 async function handleSpin(
@@ -143,10 +139,8 @@ async function handleSpin(
   // update — the client only replays the returned steps.
   const round = playRound(rng, houseEdge);
   const payout = payoutFor(round, validBet);
-  const net = roundMoney(payout - validBet);
-  const balance = roundMoney(member.balance + net);
-
-  await settle(admin, casino_id, userId, net, balance, describeRound(round));
+  const balance = await settle(admin, casino_id, userId, validBet, payout, describeRound(round));
+  if (balance instanceof Response) return balance;
 
   return json({ round, bet: validBet, payout, balance });
 }
@@ -195,10 +189,8 @@ async function handleBuyFreeSpins(
   // go, same as a single round does.
   const batch = playFreeSpins(rng, houseEdge);
   const payout = roundMoney(batch.totalWin * validBet);
-  const net = roundMoney(payout - cost);
-  const balance = roundMoney(member.balance + net);
-
-  await settle(admin, casino_id, userId, net, balance, describeFreeSpins(batch, cost, payout));
+  const balance = await settle(admin, casino_id, userId, cost, payout, describeFreeSpins(batch, cost, payout));
+  if (balance instanceof Response) return balance;
 
   return json({ batch, bet: validBet, cost, spins: FREE_SPINS_COUNT, payout, balance });
 }

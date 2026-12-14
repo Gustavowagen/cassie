@@ -1,20 +1,126 @@
+import { useEffect, useRef, useState } from "react";
 import { Info, Play, Sparkles } from "lucide-react";
 import { cn } from "../../lib/utils";
+import type { ResolvedBanner } from "../../lib/lobbyBanners";
 import { ACCENT_CTA, GLASS } from "./styles";
 
-// Promo banner for Gates of Olympus. On mobile the copy sits at the bottom
-// over an upward fade; from `md` it moves left over a sideways fade.
-// `onPlay` opens this casino's own Olympus table via the dashboard's
-// handlePlayGame, so it lands on /casino/:slug/play/:gameId.
-export function FeaturedBanner({ onPlay }: { onPlay: () => void }) {
-  const playNow = onPlay;
+// The lobby's banner carousel. Slides come from the club's
+// settings.lobbyBanners (see lobbyBanners.ts) and crossfade every
+// `intervalSec`; hovering or focusing the banner pauses it, the dots jump,
+// and a horizontal swipe steps on touch screens. On mobile the copy sits at
+// the bottom over an upward fade; from `md` it moves left over a sideways fade.
+export function FeaturedBanner({
+  slides,
+  intervalSec,
+  onPlay,
+  preview = false,
+}: {
+  slides: ResolvedBanner[];
+  intervalSec: number;
+  onPlay: (slide: ResolvedBanner) => void;
+  /** Settings preview: buttons are inert. */
+  preview?: boolean;
+}) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchX = useRef<number | null>(null);
+  const count = slides.length;
+  const active = count ? index % count : 0;
+
+  useEffect(() => {
+    if (count < 2 || paused) return;
+    const t = window.setTimeout(() => setIndex((i) => (i + 1) % count), intervalSec * 1000);
+    return () => window.clearTimeout(t);
+  }, [active, count, paused, intervalSec]);
+
+  if (!count) return null;
+
+  const step = (d: number) => setIndex((i) => (((i + d) % count) + count) % count);
 
   return (
-    <section className="relative h-[228px] overflow-hidden rounded-2xl border border-white/10 shadow-[0_8px_32px_rgb(var(--lobby-accent)/0.15)] sm:h-[260px] md:h-[320px]">
+    <section
+      aria-roledescription="carousel"
+      aria-label="Club announcements"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+      onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
+      onTouchEnd={(e) => {
+        if (touchX.current === null) return;
+        const dx = e.changedTouches[0].clientX - touchX.current;
+        touchX.current = null;
+        if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+      }}
+      className="relative h-[228px] overflow-hidden rounded-2xl border border-white/10 shadow-[0_8px_32px_rgb(var(--lobby-accent)/0.15)] sm:h-[260px] md:h-[320px]"
+    >
+      {slides.map((slide, i) => (
+        <Slide
+          key={slide.key}
+          slide={slide}
+          visible={i === active}
+          onPlay={preview ? undefined : () => onPlay(slide)}
+          label={`${i + 1} of ${count}`}
+        />
+      ))}
+
+      {count > 1 && (
+        <div className="absolute right-3.5 top-3.5 z-10 flex gap-1.5 md:bottom-[22px] md:right-6 md:top-auto">
+          {slides.map((s, i) => (
+            <button
+              key={s.key}
+              type="button"
+              aria-label={`Show banner ${i + 1}`}
+              aria-current={i === active}
+              onClick={() => setIndex(i)}
+              className={cn(
+                "h-[5px] rounded-full transition-all md:h-1.5",
+                i === active ? "w-[18px] bg-white md:w-[22px]" : "w-[5px] bg-white/40 hover:bg-white/70 md:w-1.5"
+              )}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Slide({
+  slide,
+  visible,
+  onPlay,
+  label,
+}: {
+  slide: ResolvedBanner;
+  visible: boolean;
+  onPlay?: () => void;
+  label: string;
+}) {
+  const { preset } = slide;
+  const hasGame = !!slide.game;
+  // `inert` keeps hidden slides' buttons out of the tab order. React 18 has no
+  // prop for it, so it's set on the element directly.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.inert = !visible;
+  }, [visible]);
+  return (
+    <div
+      role="group"
+      aria-roledescription="slide"
+      aria-label={label}
+      aria-hidden={!visible}
+      ref={ref}
+      className={cn(
+        "absolute inset-0 transition-opacity duration-700 motion-reduce:transition-none",
+        visible ? "opacity-100" : "pointer-events-none opacity-0"
+      )}
+    >
       <img
-        src="/olympus/gates-bg.webp"
+        src={preset.image}
         alt=""
-        className="absolute inset-0 h-full w-full object-cover object-[55%_30%] md:object-[50%_30%]"
+        style={{ "--focus-m": preset.focus.mobile, "--focus-d": preset.focus.desktop } as React.CSSProperties}
+        className="absolute inset-0 h-full w-full object-cover [object-position:var(--focus-m)] md:[object-position:var(--focus-d)]"
       />
       <div
         aria-hidden
@@ -25,49 +131,41 @@ export function FeaturedBanner({ onPlay }: { onPlay: () => void }) {
       <div className="relative flex h-full flex-col items-start justify-end gap-2 p-4 sm:p-6 md:justify-start md:gap-3 md:px-10 md:py-[34px]">
         <span className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.08em] text-amber-200 md:text-[11px]">
           <Sparkles className="h-3 w-3" />
-          New game
+          {slide.tag}
         </span>
         <h2 className="text-[28px] font-black leading-none tracking-[-0.025em] sm:text-[34px] md:max-w-[460px] md:text-[46px]">
-          Gates of Olympus
+          {slide.title}
         </h2>
         <div className="flex w-full items-center gap-2.5 md:w-auto">
           <span className="rounded-[9px] bg-gradient-to-r from-pink-600 to-pink-400 px-2.5 py-[5px] text-[13px] font-extrabold shadow-[0_6px_20px_rgba(219,39,119,0.4)] md:rounded-xl md:px-3.5 md:py-1.5 md:text-xl">
-            <span className="md:hidden">Orbs up to 50×</span>
-            <span className="hidden md:inline">Multiplier orbs up to 50×</span>
+            <span className="md:hidden">{preset.highlight.short}</span>
+            <span className="hidden md:inline">{preset.highlight.long}</span>
           </span>
-          <PlayButton onClick={playNow} className="ml-auto h-9 px-4 text-[13px] md:hidden" />
+          {hasGame && <PlayButton onClick={onPlay} className="ml-auto h-9 px-4 text-[13px] md:hidden" />}
         </div>
-        <p className="hidden max-w-[410px] text-sm leading-normal text-white/75 md:block">
-          Land 8 or more of a symbol anywhere on the 6×5 board. Wins tumble away, and every orb that drops adds to
-          the round’s multiplier.
-        </p>
-        <div className="mt-auto hidden gap-2.5 md:flex">
-          <PlayButton onClick={playNow} className="h-[42px] pl-[18px] pr-[22px] text-sm" />
-          {/* No functionality yet. */}
-          <button
-            type="button"
-            className={cn(
-              GLASS,
-              "flex h-[42px] items-center gap-2 rounded-[10px] pl-3.5 pr-[18px] text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10",
-            )}
-          >
-            <Info className="h-4 w-4" />
-            How it plays
-          </button>
-        </div>
+        <p className="hidden max-w-[410px] text-sm leading-normal text-white/75 md:block">{preset.description}</p>
+        {hasGame && (
+          <div className="mt-auto hidden gap-2.5 md:flex">
+            <PlayButton onClick={onPlay} className="h-[42px] pl-[18px] pr-[22px] text-sm" />
+            {/* No functionality yet. */}
+            <button
+              type="button"
+              className={cn(
+                GLASS,
+                "flex h-[42px] items-center gap-2 rounded-[10px] pl-3.5 pr-[18px] text-sm font-semibold text-slate-200 transition-colors hover:bg-white/10"
+              )}
+            >
+              <Info className="h-4 w-4" />
+              How it plays
+            </button>
+          </div>
+        )}
       </div>
-
-      {/* Carousel dots — a single slide for now, so they do nothing. */}
-      <div className="absolute right-3.5 top-3.5 flex gap-1.5 md:bottom-[22px] md:right-6 md:top-auto">
-        <button type="button" aria-label="Slide 1" className="h-[5px] w-[18px] rounded-full bg-white md:h-1.5 md:w-[22px]" />
-        <button type="button" aria-label="Slide 2" className="h-[5px] w-[5px] rounded-full bg-white/40 md:h-1.5 md:w-1.5" />
-        <button type="button" aria-label="Slide 3" className="h-[5px] w-[5px] rounded-full bg-white/40 md:h-1.5 md:w-1.5" />
-      </div>
-    </section>
+    </div>
   );
 }
 
-function PlayButton({ onClick, className }: { onClick: () => void; className?: string }) {
+function PlayButton({ onClick, className }: { onClick?: () => void; className?: string }) {
   return (
     <button
       type="button"
@@ -75,7 +173,7 @@ function PlayButton({ onClick, className }: { onClick: () => void; className?: s
       className={cn(
         ACCENT_CTA,
         "flex items-center gap-2 rounded-[10px] font-bold shadow-[0_8px_24px_rgb(var(--lobby-accent)/0.35)] transition-opacity hover:opacity-90",
-        className,
+        className
       )}
     >
       <Play className="h-3.5 w-3.5 fill-current" />
