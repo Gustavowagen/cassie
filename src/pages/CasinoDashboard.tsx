@@ -26,6 +26,7 @@ import { GAME_ART } from "../lib/gameArt";
 import { SpecialFeaturesPanel } from "../components/settings/SpecialFeaturesPanel";
 import { RecentWinsPanel } from "../components/settings/RecentWinsPanel";
 import { LeaderboardPanel } from "../components/settings/LeaderboardPanel";
+import { LobbyBannersPanel } from "../components/settings/LobbyBannersPanel";
 import { resolveDailySpin } from "../lib/dailySpin";
 import { resolveRecentWins } from "../lib/recentWins";
 import { resolveLeaderboard } from "../lib/leaderboard";
@@ -819,7 +820,7 @@ function SettingsTab({
         <SettingsLink
           icon={Palette}
           title="Club Appearance"
-          description="Description, cover image, colors, and house rules."
+          description="Description, cover image, colors, lobby banners and house rules."
           onClick={() => setView("appearance")}
         />
         <SettingsLink
@@ -1073,6 +1074,14 @@ function SettingsTab({
               <p className="text-sm text-muted-foreground">{detailsMessage}</p>
             )}
           </div>
+        </div>
+        <div className="rounded-xl border border-border p-4">
+          <LobbyBannersPanel
+            casino={casino}
+            games={casinoGames}
+            isPlayable={(g) => PLAYABLE_GAME_IDS.has(g.game_type_id)}
+            onSaved={saveSettings}
+          />
         </div>
       </div>
       )}

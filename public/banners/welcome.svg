@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 640">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1530"/>
+      <stop offset="100%" stop-color="#241046"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffcf5a" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ffcf5a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff0b8"/>
+      <stop offset="100%" stop-color="#d08c12"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="640" fill="url(#bg)"/>
+  <circle cx="1150" cy="330" r="380" fill="url(#spot)"/>
+  <g transform="translate(1150 330)">
+    <g transform="translate(-170 40) rotate(-18)">
+      <circle r="110" fill="#1d4ed8"/><circle r="110" fill="none" stroke="#fff" stroke-width="18" stroke-dasharray="30 28"/>
+      <circle r="74" fill="#2563eb" stroke="#bfdbfe" stroke-width="4"/>
+    </g>
+    <g transform="translate(150 70) rotate(14)">
+      <circle r="100" fill="#16a34a"/><circle r="100" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="28 26"/>
+      <circle r="66" fill="#22c55e" stroke="#bbf7d0" stroke-width="4"/>
+    </g>
+    <g transform="translate(0 -40)">
+      <circle r="150" fill="#b91c1c"/><circle r="150" fill="none" stroke="url(#gold)" stroke-width="22" stroke-dasharray="40 36"/>
+      <circle r="104" fill="#dc2626" stroke="url(#gold)" stroke-width="6"/>
+      <path d="M0 -58 L17 -18 L60 -18 L25 8 L38 50 L0 25 L-38 50 L-25 8 L-60 -18 L-17 -18 Z" fill="url(#gold)"/>
+    </g>
+  </g>
+  <g>
+    <rect x="820" y="90" width="14" height="30" rx="3" fill="#f472b6" transform="rotate(25 827 105)"/>
+    <rect x="1440" y="130" width="14" height="30" rx="3" fill="#60a5fa" transform="rotate(-30 1447 145)"/>
+    <rect x="1500" y="420" width="14" height="30" rx="3" fill="#facc15" transform="rotate(40 1507 435)"/>
+    <rect x="880" y="520" width="14" height="30" rx="3" fill="#34d399" transform="rotate(-15 887 535)"/>
+    <rect x="1330" y="560" width="14" height="30" rx="3" fill="#f472b6" transform="rotate(60 1337 575)"/>
+    <rect x="1000" y="60" width="14" height="30" rx="3" fill="#facc15" transform="rotate(-50 1007 75)"/>
+    <circle cx="1380" cy="70" r="8" fill="#a78bfa"/><circle cx="760" cy="300" r="6" fill="#60a5fa"/><circle cx="1560" cy="300" r="7" fill="#34d399"/>
+  </g>
+</svg>

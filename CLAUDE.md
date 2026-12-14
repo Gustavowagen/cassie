@@ -100,6 +100,24 @@ Owner-configurable things that are not games live in `casinos.settings.specialFe
   itself, so they hold server-side. Staff = the owner plus admin/agent members.
   If both Daily spin and Leaderboard are off, the promo row is not rendered.
 
+## Lobby Banners
+
+The banner carousel at the top of the lobby (`src/components/lobby/FeaturedBanner.tsx`)
+is configured under **Settings → Club Appearance → Lobby banners**
+(`src/components/settings/LobbyBannersPanel.tsx`) and stored in
+`casinos.settings.lobbyBanners` (`enabled`, `slides` (max 5), `intervalSec` 3-30).
+
+- Admins only pick from bundled presets (`BANNER_PRESETS` in `src/lib/lobbyBanners.ts`,
+  art in `public/banners/`) and may override a slide's label/headline (plain text,
+  capped). Never add a free image URL or link field — the settings jsonb is
+  writable by any club admin and shown to every member.
+- `resolveLobbyBanners` is the gate for whatever is stored: drops unknown presets
+  and keys, caps lengths and count, never throws. An absent config is the old
+  behaviour (the Olympus banner alone).
+- `lobbyBannerSlides` hides a game slide when the club has no playable table of
+  that type; `gameId` pins the Play button to one instance, falling back to the
+  first playable one.
+
 ## Private Clubs
 
 A club is Open or Private. Private means a user must type the club's join code and

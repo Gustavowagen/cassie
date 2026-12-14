@@ -10,6 +10,7 @@ import {
   type LobbyFilter,
 } from "../../lib/lobby";
 import { cn } from "../../lib/utils";
+import { lobbyBannerSlides, resolveLobbyBanners } from "../../lib/lobbyBanners";
 import type { AppNotification, Casino, CasinoGame } from "../../types";
 import { useAuthStore } from "../../stores/authStore";
 import { useNotifications } from "../../hooks/useNotifications";
@@ -109,11 +110,13 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
   // shows every game in that category regardless of the flag, so nothing
   // becomes unreachable.
   const homeGames = useMemo(() => games.filter((g) => g.is_featured), [games]);
-  // The banner promotes Gates of Olympus specifically, so it needs this
-  // casino's own table to send anyone to. Read off the full game list rather
-  // than homeGames: the promo is about the game existing here, not about an
-  // admin having flagged that instance as featured. No table, no banner.
-  const featuredGame = games.find((g) => g.game_type_id === "olympus") ?? null;
+  // The banner carousel: the club's configured slides, minus any whose game
+  // this club has no playable table for (see lobbyBannerSlides).
+  const bannerConfig = useMemo(() => resolveLobbyBanners(casino.settings?.lobbyBanners), [casino.settings?.lobbyBanners]);
+  const bannerSlides = useMemo(
+    () => lobbyBannerSlides(bannerConfig, games, isPlayable),
+    [bannerConfig, games, isPlayable]
+  );
   const visible = useMemo(
     // Home has no search box, so a query left over from a category is ignored there.
     () => filterLobbyGames(isLobbyHome ? homeGames : games, filter, isLobbyHome ? "" : query),
@@ -166,9 +169,11 @@ export function GamesLobby({ casino, balance, games, isPlayable, onPlay, onBack,
           <div className="min-w-0 flex-1 space-y-6 lg:space-y-7">
             {isLobbyHome && (
               <>
-                {featuredGame && isPlayable(featuredGame) && (
-                  <FeaturedBanner onPlay={() => onPlay(featuredGame)} />
-                )}
+                <FeaturedBanner
+                  slides={bannerSlides}
+                  intervalSec={bannerConfig.intervalSec}
+                  onPlay={(slide) => slide.game && onPlay(slide.game)}
+                />
                 <PromoCards casino={casino} lastSpinAt={lastSpinAt} />
                 <RecentWins casino={casino} />
               </>
