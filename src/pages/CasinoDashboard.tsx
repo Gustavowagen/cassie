@@ -1250,32 +1250,23 @@ function StatsTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 border-b border-border overflow-x-auto overflow-y-hidden">
-        <button
-          type="button"
-          onClick={() => setSelectedGameTypeId(null)}
-          className={`px-3.5 py-2 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
-            selectedGameTypeId === null
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          }`}
+      <div className="space-y-1.5">
+        <label htmlFor="stats-game" className="text-xs text-muted-foreground uppercase tracking-wide">
+          Game
+        </label>
+        <select
+          id="stats-game"
+          value={selectedGameTypeId ?? ""}
+          onChange={(e) => setSelectedGameTypeId(e.target.value || null)}
+          className="flex h-10 w-full sm:w-64 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          All Games
-        </button>
-        {gameTabs.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setSelectedGameTypeId(id)}
-            className={`px-3.5 py-2 text-sm font-medium border-b-2 transition-colors -mb-px whitespace-nowrap ${
-              selectedGameTypeId === id
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+          <option value="">All Games</option>
+          {gameTabs.map(({ id, label }) => (
+            <option key={id} value={id}>
+              {label}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="flex flex-wrap gap-2">
