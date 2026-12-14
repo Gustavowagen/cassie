@@ -160,6 +160,21 @@ send a request, which the owner or an admin accepts or denies. Migrations 060-06
    - Sanity-check at a small viewport (~375px) and a large one (~1920px) — both ends of the clamp should look right, not just the middle.
 8. **Info button**: add a `GAME_INFO` entry for the game in `src/lib/gameInfo.ts` (title, description, and rules bullets sourced from the actual engine behavior — not guessed), then place `<GameInfoButton>` beside `<BackdropToggleButton>` in the game's header. Toggling it swaps the body content for `<GameInfoPanel>` (see `src/components/games/Mines.tsx` for the pattern); the header stays functional and no round state is lost.
 
+## Security & Exploit Review
+
+Treat exploit security as if this were a real-money casino. Chips are play money, but any way for a user to gain chips, see outcomes early, or break a game is a real bug. **Whenever anything new is built or changed (games, edge functions, RPCs, migrations, RLS policies, special features, settings), review it for leaks and exploits before calling it done**, and fix what you find instead of only noting it.
+
+Check at least:
+
+- **Trust nothing from the client**: bets, payouts, multipliers, odds, balances, game state and settings must be computed and validated server-side (edge function / RPC). Reject negative, zero, fractional, NaN, huge or out-of-limit amounts.
+- **Outcome leaks**: no result, seed, mine layout, deck order or next card is sent to the client before it is revealed. Check network responses, not just the UI.
+- **Balance integrity**: deductions and payouts are atomic (row lock / single update); balance can't go negative; no double-crediting through retries, replays, parallel requests or race conditions; a round can't be resolved twice or cashed out after it ended.
+- **Access control**: RLS and RPC grants stop users reading or writing other users' data, other clubs' data, or calling service-only RPCs. Remember a scoped RPC doesn't help if the table's own RLS is permissive.
+- **Abuse loops**: free-chip sources (daily spin, leave/rejoin, join requests, starting balance, refunds on abandoned rounds) can't be farmed or reset; rate limits apply.
+- **Role escalation**: members can't act as admin/agent/owner, and admins can't exceed their limits.
+
+Mention what was checked (and anything left open) when reporting the work.
+
 ## Test Account
 
 A pre-seeded admin account exists for Playwright testing and UI verification:
