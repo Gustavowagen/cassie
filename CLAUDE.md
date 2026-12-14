@@ -106,11 +106,18 @@ A club is Open or Private. Private means a user must type the club's join code a
 send a request, which the owner or an admin accepts or denies. Migrations 060-062.
 
 - `casinos.is_private` (default `false`, so existing clubs stay open) is written
-  only through the `set_casino_privacy` RPC (owner/admin), by convention: admins
-  cannot update `casinos` at all and the settings screens save whole objects, but
-  RLS does not stop the owner's direct update, so never write it that way or via
-  `settings`. Edited under **Settings → General**
-  (`src/components/settings/GeneralPanel.tsx`).
+  only through the `set_casino_privacy` RPC (owner/admin); a direct client write is
+  refused by column privileges (see **Casino column lockdown** below). Edited under
+  **Settings → General** (`src/components/settings/GeneralPanel.tsx`).
+- **Casino column lockdown** (migration 070): the casinos update policy lets the
+  owner and admins update the row, but column privileges limit what clients
+  (`authenticated`) may write: `description`, `theme`, `settings`, `rules` on
+  update, and `name`, `slug`, `description`, `owner_id`, `settings`, `theme`,
+  `rules` on insert. `owner_id`, `member_count`, `join_code`, `is_private`,
+  `is_active` etc. change only through SECURITY DEFINER RPCs/triggers
+  (`transfer_casino_ownership`, `set_casino_privacy`, `casinos_member_count_sync`).
+  Direct deletes are revoked too; use `delete_casino`. If a settings screen needs
+  a new column, add it to the grant instead of widening the table privileges.
 - `join_requests` is RPC-only: `request_to_join`, `cancel_join_request`,
   `accept_join_request`, `deny_join_request`, `list_join_requests`,
   `get_my_join_request`. Owners/admins get a select policy
