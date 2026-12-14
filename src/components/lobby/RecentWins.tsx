@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Trophy } from "lucide-react";
 import { GAME_ART } from "../../lib/gameArt";
 import { formatWinDate, resolveRecentWins } from "../../lib/recentWins";
@@ -52,6 +52,22 @@ export function RecentWins({ casino }: { casino: Casino }) {
     `${config.minAmount}|${config.enabled}`
   );
   const rowRef = useRef<HTMLDivElement>(null);
+  // The arrows only make sense when the cards overflow the row. On a wide
+  // screen a handful of wins fits without scrolling, so they'd do nothing.
+  const [overflows, setOverflows] = useState(false);
+
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!row) {
+      setOverflows(false);
+      return;
+    }
+    const measure = () => setOverflows(row.scrollWidth > row.clientWidth + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [wins]);
 
   if (!config.enabled) return null;
 
@@ -72,7 +88,7 @@ export function RecentWins({ casino }: { casino: Casino }) {
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
           LIVE
         </span>
-        {wins.length > 0 && (
+        {overflows && (
           <div className="ml-auto hidden gap-1.5 md:flex">
             <button
               type="button"
