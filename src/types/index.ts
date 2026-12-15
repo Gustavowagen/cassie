@@ -130,6 +130,9 @@ export interface SlotReel {
 export interface SlotWin {
   symbol: SlotSymbolId;
   count: 3 | 4 | 5;
+  // Reel indices (0-based) holding the winning symbol — scatter-style, so
+  // not necessarily contiguous or starting at reel 0.
+  positions: number[];
 }
 
 // Mirror of the edge function's response (supabase/functions/slots/engine.ts).

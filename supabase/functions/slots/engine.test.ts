@@ -83,20 +83,33 @@ function reelsWithMid(mids: SymbolId[]): Reel[] {
 }
 
 describe("evaluateWin", () => {
-  it("returns null when the leading run is shorter than 3", () => {
-    expect(evaluateWin(reelsWithMid(["dot", "dot", "square", "dot", "dot"]))).toBeNull();
-    expect(evaluateWin(reelsWithMid(["dot", "square", "dot", "dot", "dot"]))).toBeNull();
+  it("returns null when no symbol reaches a count of 3", () => {
+    expect(evaluateWin(reelsWithMid(["dot", "square", "diamond", "star", "seven"]))).toBeNull();
+    expect(evaluateWin(reelsWithMid(["dot", "dot", "square", "star", "seven"]))).toBeNull();
   });
 
-  it("only counts a run starting at reel 0 — a match starting later never pays", () => {
-    // reels 1-4 all match, but reel 0 breaks it — this must not count as a win.
-    expect(evaluateWin(reelsWithMid(["square", "dot", "dot", "dot", "dot"]))).toBeNull();
+  it("wins on any 3 matching reels, scattered and not starting at reel 0", () => {
+    expect(evaluateWin(reelsWithMid(["square", "star", "star", "dot", "star"]))).toEqual({
+      symbol: "star",
+      count: 3,
+      positions: [1, 2, 4],
+    });
+  });
+
+  it("a run that doesn't start at reel 0 still counts", () => {
+    // reels 1-4 all match; the old left-aligned-only rule rejected this.
+    expect(evaluateWin(reelsWithMid(["square", "dot", "dot", "dot", "dot"]))).toEqual({
+      symbol: "dot",
+      count: 4,
+      positions: [1, 2, 3, 4],
+    });
   });
 
   it("detects a 3-in-a-row", () => {
     expect(evaluateWin(reelsWithMid(["star", "star", "star", "dot", "square"]))).toEqual({
       symbol: "star",
       count: 3,
+      positions: [0, 1, 2],
     });
   });
 
@@ -104,6 +117,7 @@ describe("evaluateWin", () => {
     expect(evaluateWin(reelsWithMid(["seven", "seven", "seven", "seven", "dot"]))).toEqual({
       symbol: "seven",
       count: 4,
+      positions: [0, 1, 2, 3],
     });
   });
 
@@ -111,6 +125,7 @@ describe("evaluateWin", () => {
     expect(evaluateWin(reelsWithMid(["diamond", "diamond", "diamond", "diamond", "diamond"]))).toEqual({
       symbol: "diamond",
       count: 5,
+      positions: [0, 1, 2, 3, 4],
     });
   });
 });
@@ -121,13 +136,13 @@ describe("payoutFor", () => {
   });
 
   it("multiplies bet by the symbol's pay table at the matched count", () => {
-    expect(payoutFor({ symbol: "dot", count: 3 }, 10)).toBe(70);
-    expect(payoutFor({ symbol: "seven", count: 5 }, 2)).toBe(440);
+    expect(payoutFor({ symbol: "dot", count: 3, positions: [0, 1, 2] }, 10)).toBe(10);
+    expect(payoutFor({ symbol: "seven", count: 5, positions: [0, 1, 2, 3, 4] }, 2)).toBe(440);
   });
 
   it("rounds to 4 decimal places", () => {
-    // 0.10005 * 7 = 0.70035 -> rounds to 0.7004
-    expect(payoutFor({ symbol: "dot", count: 3 }, 0.10005)).toBe(0.7004);
+    // 0.023345 * 30 = 0.70035 -> rounds to 0.7004
+    expect(payoutFor({ symbol: "dot", count: 5, positions: [0, 1, 2, 3, 4] }, 0.023345)).toBe(0.7004);
   });
 });
 
@@ -141,30 +156,33 @@ describe("roundMoney", () => {
 describe("RTP", () => {
   // Closed-form theoretical RTP, recomputed independently of engine.ts so a
   // change to SYMBOLS' weights/pay table can't silently drift the payout
-  // curve without this test catching it.
+  // curve without this test catching it. Wins are scatter-style (any 3+ of
+  // a symbol among the 5 reels, any arrangement), so exact-count
+  // probabilities are binomial: C(5,k) * weight^k * (1-weight)^(5-k).
   function theoreticalRtp() {
     let rtp = 0;
     let hitFrequency = 0;
     for (const s of SYMBOLS) {
-      const p3 = s.weight ** 3 * (1 - s.weight);
-      const p4 = s.weight ** 4 * (1 - s.weight);
-      const p5 = s.weight ** 5;
+      const w = s.weight;
+      const p3 = 10 * w ** 3 * (1 - w) ** 2; // C(5,3) = 10
+      const p4 = 5 * w ** 4 * (1 - w); // C(5,4) = 5
+      const p5 = w ** 5; // C(5,5) = 1
       rtp += p3 * s.pay[3] + p4 * s.pay[4] + p5 * s.pay[5];
       hitFrequency += p3 + p4 + p5;
     }
     return { rtp, hitFrequency };
   }
 
-  it("pays back roughly 95-97% over the long run (a fair, sustainable house edge)", () => {
+  it("pays back roughly 94-96% over the long run (a fair, sustainable house edge)", () => {
     const { rtp } = theoreticalRtp();
-    expect(rtp).toBeCloseTo(0.9581, 3);
-    expect(rtp).toBeGreaterThan(0.94);
-    expect(rtp).toBeLessThan(0.97);
+    expect(rtp).toBeCloseTo(0.9471, 3);
+    expect(rtp).toBeGreaterThan(0.93);
+    expect(rtp).toBeLessThan(0.96);
   });
 
-  it("hit frequency is a plausible single-payline rate", () => {
+  it("hit frequency reflects the scatter rule (any 3+ of a kind, any arrangement)", () => {
     const { hitFrequency } = theoreticalRtp();
-    expect(hitFrequency).toBeGreaterThan(0.05);
-    expect(hitFrequency).toBeLessThan(0.1);
+    expect(hitFrequency).toBeGreaterThan(0.38);
+    expect(hitFrequency).toBeLessThan(0.45);
   });
 });

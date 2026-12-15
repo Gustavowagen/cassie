@@ -18,11 +18,11 @@ interface ClientSymbol {
   pay: { 3: number; 4: number; 5: number };
 }
 const CLIENT_SYMBOLS: ClientSymbol[] = [
-  { id: "dot", cls: "sl-sym-dot", label: "", pay: { 3: 7, 4: 15, 5: 30 } },
-  { id: "square", cls: "sl-sym-square", label: "", pay: { 3: 11, 4: 22, 5: 44 } },
-  { id: "diamond", cls: "sl-sym-diamond", label: "", pay: { 3: 15, 4: 30, 5: 66 } },
-  { id: "star", cls: "sl-sym-star", label: "", pay: { 3: 22, 4: 52, 5: 110 } },
-  { id: "seven", cls: "sl-sym-seven", label: "7", pay: { 3: 37, 4: 92, 5: 220 } },
+  { id: "dot", cls: "sl-sym-dot", label: "", pay: { 3: 1, 4: 3, 5: 30 } },
+  { id: "square", cls: "sl-sym-square", label: "", pay: { 3: 1.5, 4: 4, 5: 44 } },
+  { id: "diamond", cls: "sl-sym-diamond", label: "", pay: { 3: 2, 4: 6, 5: 66 } },
+  { id: "star", cls: "sl-sym-star", label: "", pay: { 3: 2.5, 4: 10, 5: 110 } },
+  { id: "seven", cls: "sl-sym-seven", label: "7", pay: { 3: 4, 4: 18, 5: 220 } },
 ];
 const SYMBOL_BY_ID = Object.fromEntries(CLIENT_SYMBOLS.map((s) => [s.id, s])) as Record<SlotSymbolId, ClientSymbol>;
 
@@ -123,7 +123,7 @@ export function Slots({ casinoId, balance: initialBalance, minBet, maxBet, onExi
   return (
     <div
       className="relative bg-card rounded-2xl overflow-hidden flex flex-col"
-      style={{ width: "min(98vw, 1000px)", height: "min(90vh, 640px)" }}
+      style={{ width: "min(96vw, 1320px)", height: "min(92vh, 780px)" }}
     >
       <SlotsStyles />
       <div className="flex items-center justify-between px-5 py-3 border-b border-border shrink-0">
@@ -206,7 +206,7 @@ export function Slots({ casinoId, balance: initialBalance, minBet, maxBet, onExi
             <div className="sl-payline-arrow sl-right" />
             <div className="sl-reels">
               {reels.map((reel, i) => {
-                const isLit = Boolean(win && i < win.count);
+                const isLit = Boolean(win && win.positions.includes(i));
                 const strip = strips[i];
                 return (
                   <div className="sl-reel" key={i}>
@@ -261,7 +261,10 @@ function SlotsStyles() {
   return (
     <style>{`
       .sl-reels-wrap {
-        --cell: 72px;
+        /* Scales the whole wheel (grid, drop distance, payline marker all
+           derive from this) so it fills more of the popup on large screens,
+           while staying pinned at 72px on phones/tablets. */
+        --cell: clamp(72px, 8vw + 10px, 170px);
         position: relative;
         padding: 14px;
         border-radius: 16px;
@@ -277,6 +280,7 @@ function SlotsStyles() {
       .sl-cell.sl-mid.sl-lit { background: rgba(255, 224, 130, 0.14); box-shadow: inset 0 0 0 2px #ff5fd1; }
 
       .sl-sym { width: 56%; height: 56%; display: flex; align-items: center; justify-content: center; position: relative; font-weight: 700; font-size: 24px; }
+      .sl-reel .sl-sym { font-size: calc(var(--cell) * 0.333); }
       .sl-sym-mini { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; }
       .sl-sym-mini .sl-sym { width: 100%; height: 100%; font-size: 12px; }
       .sl-sym-dot { --sc: #33e6ff; }
