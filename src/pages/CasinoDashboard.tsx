@@ -44,7 +44,7 @@ function roleBadgeClass(role: "creator" | "admin" | "member"): string {
 export function CasinoDashboard() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { getCasinoBySlug, joinCasino, getCasinoMembers, giveChips, removeChips, setMemberRole, getMemberProfitLoss } = useCasino();
+  const { getCasinoBySlug, joinCasino, getCasinoMembers, giveChips, removeChips, setMemberRole, transferOwnership, getMemberProfitLoss } = useCasino();
   const { currentCasino, membership, setCasino } = useCasinoStore();
   const { user } = useAuthStore();
   useBalance(currentCasino?.id);
@@ -137,6 +137,14 @@ export function CasinoDashboard() {
         if (refreshed) setSelectedMember(refreshed);
       }
     });
+  }
+
+  async function handleTransferOwnership(userId: string) {
+    if (!currentCasino) return;
+    await transferOwnership(currentCasino.id, userId);
+    setCasino({ ...currentCasino, owner_id: userId });
+    setSelectedMember(null);
+    getCasinoMembers(currentCasino.id).then(setMembers);
   }
 
   if (!currentCasino)
@@ -385,6 +393,7 @@ export function CasinoDashboard() {
             onGiveChips={handleGiveChips}
             onRemoveChips={handleRemoveChips}
             onRoleChange={handleRoleChange}
+            onTransferOwnership={handleTransferOwnership}
             getMemberProfitLoss={getMemberProfitLoss}
           />
         </Modal>
@@ -922,6 +931,7 @@ function MemberPopup({
   onGiveChips,
   onRemoveChips,
   onRoleChange,
+  onTransferOwnership,
   getMemberProfitLoss,
 }: {
   member: CasinoMemberWithProfile;
@@ -932,6 +942,7 @@ function MemberPopup({
   onGiveChips: (userId: string, amount: number) => Promise<void>;
   onRemoveChips: (userId: string, amount: number) => Promise<void>;
   onRoleChange: (userId: string, newRole: "member" | "admin") => Promise<void>;
+  onTransferOwnership: (userId: string) => Promise<void>;
   getMemberProfitLoss: (casinoId: string, userId: string, from?: Date, to?: Date) => Promise<number>;
 }) {
   const [profitLoss, setProfitLoss] = useState<number | null>(null);
@@ -947,6 +958,9 @@ function MemberPopup({
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [changingRole, setChangingRole] = useState(false);
   const [roleError, setRoleError] = useState<string | null>(null);
+  const [confirmingTransfer, setConfirmingTransfer] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
 
   const role = displayRole(member, casinoOwnerId);
   const isCreatorMember = member.user_id === casinoOwnerId;
@@ -1013,6 +1027,19 @@ function MemberPopup({
     }
   }
 
+  async function handleConfirmTransfer() {
+    setTransferring(true);
+    setTransferError(null);
+    try {
+      await onTransferOwnership(member.user_id);
+      setConfirmingTransfer(false);
+    } catch (err) {
+      setTransferError(err instanceof Error ? err.message : "Failed to transfer ownership");
+    } finally {
+      setTransferring(false);
+    }
+  }
+
   const profitPositive = profitLoss !== null && profitLoss >= 0;
   const profitDisplay = statsLoading
     ? "..."
@@ -1028,6 +1055,7 @@ function MemberPopup({
   ];
 
   return (
+    <>
     <div className="bg-card rounded-2xl overflow-hidden">
       <div className="flex items-start justify-between p-5 border-b border-border">
         <div className="flex items-center gap-3">
@@ -1138,6 +1166,13 @@ function MemberPopup({
                   {r}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => setConfirmingTransfer(true)}
+                className="rounded-lg px-3 py-1.5 text-xs font-semibold bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+              >
+                Make owner
+              </button>
             </div>
             {roleError && <p className="text-xs text-destructive mt-1">{roleError}</p>}
           </div>
@@ -1173,5 +1208,34 @@ function MemberPopup({
         </div>
       </div>
     </div>
+
+    {confirmingTransfer && (
+      <Modal onClose={() => (transferring ? undefined : setConfirmingTransfer(false))} size="md">
+        <div className="bg-card rounded-2xl p-5 space-y-4">
+          <div>
+            <p className="font-semibold text-base">Transfer ownership?</p>
+            <p className="text-sm text-muted-foreground mt-1">
+              {member.profile?.username ?? "This member"} will become the new owner of this casino.
+              You will remain an admin instead.
+            </p>
+          </div>
+          {transferError && <p className="text-xs text-destructive">{transferError}</p>}
+          <div className="flex justify-end gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmingTransfer(false)}
+              disabled={transferring}
+            >
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleConfirmTransfer} disabled={transferring}>
+              {transferring ? "Transferring…" : "Yes, transfer ownership"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    )}
+    </>
   );
 }
